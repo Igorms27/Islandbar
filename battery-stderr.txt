@@ -1,0 +1,24 @@
+volume keys: hook installed
+ifood: listening on 127.0.0.1:47615
+ui: mode=Collapsed hovered=false down=false pointer_known=false
+System { cpu: 0.0, ram_used_gb: 2.8371124, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.25, ram_used_gb: 2.8374786, ram_total_gb: 15.994869, gpu: Some(1.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.02611947, ram_used_gb: 2.8369217, ram_total_gb: 15.994869, gpu: Some(0.9452815), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+ui: mode=Hud hovered=false down=false pointer_known=false
+ui: mode=Hud hovered=true down=false pointer_known=false
+ui: mode=Hud hovered=true down=false pointer_known=true
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.111940324, ram_used_gb: 2.834652, ram_total_gb: 15.994869, gpu: Some(0.83347434), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+ui: mode=Hud hovered=true down=true pointer_known=true
+ui: mode=Hud hovered=true down=false pointer_known=true
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.25, ram_used_gb: 2.8346214, ram_total_gb: 15.994869, gpu: Some(0.8727294), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+ui: mode=Expanded hovered=true down=false pointer_known=true
+weather: windows location device=Some("Deny") account=None desktop=Some("Allow")
+weather: windows location is off, using the internet
+weather: place names city=Some("Des Moines") locality=Some("Township of Des Moines") municipality=Some("Des Moines")
+weather: Des Moines 2° code=3 humidity=84% (Internet)
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.015151501, ram_used_gb: 2.8224487, ram_total_gb: 15.994869, gpu: Some(0.964763), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }

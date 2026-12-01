@@ -1,0 +1,25 @@
+volume keys: hook installed
+store: Alarm = 1796117032
+ifood: listening on 127.0.0.1:47615
+ui: mode=Collapsed hovered=false down=false pointer_known=false
+alarm: wake-up task set for 09:23:52
+System { cpu: 0.0, ram_used_gb: 2.751419, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.0, ram_used_gb: 2.7517166, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+store: Alarm removed
+alarm: wake-up task removed
+alarm: ringing (sound started: true)
+ui: mode=Ringing hovered=false down=false pointer_known=false
+System { cpu: 0.1444444, ram_used_gb: 2.7498055, ram_total_gb: 15.994869, gpu: Some(0.89139545), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+ui: mode=Ringing hovered=true down=false pointer_known=false
+ui: mode=Ringing hovered=true down=false pointer_known=true
+System { cpu: 0.032374144, ram_used_gb: 2.7498207, ram_total_gb: 15.994869, gpu: Some(0.9213813), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+ui: mode=Ringing hovered=true down=true pointer_known=true
+ui: mode=Ringing hovered=true down=false pointer_known=true
+alarm: sound stopped
+ui: mode=Collapsed hovered=true down=false pointer_known=true
+weather: windows location device=Some("Deny") account=None desktop=None
+weather: windows location is off, using the internet
+weather: place names city=Some("Des Moines") locality=Some("Township of Des Moines") municipality=Some("Des Moines")
+System { cpu: 0.022727251, ram_used_gb: 2.7496567, ram_total_gb: 15.994869, gpu: Some(0.9499309), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+weather: Des Moines 2° code=3 humidity=84% (Internet)
+System { cpu: 0.059859097, ram_used_gb: 2.7382126, ram_total_gb: 15.994869, gpu: Some(0.9215586), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }

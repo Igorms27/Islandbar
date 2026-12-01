@@ -1,0 +1,240 @@
+mesa: mesa3d-26.3.1-release-mingw.7z
+dlls next to exe: clon12compiler.dll, dxil.dll, libdlclose-skip.dll, libEGL.dll, libgallium_wgl.dll, libGLESv1_CM.dll, libGLESv2.dll, libspirv_to_dxil.dll, libVkLayer_MESA_overlay.dll, libVkLayer_MESA_vram_report_limit.dll, openclon12.dll, opengl32.dll, va_win32.dll, va.dll, vaon12_drv_video.dll, vulkan_dzn.dll, vulkan_lvp.dll
+screen: {X=0,Y=0,Width=1024,Height=768}
+island app running: True
+island start: hwnd=66088 style=0x96000000 exstyle=0x080800B8 rect=0,0,1024,640 client=1024x640 foreground=262402
+perf idle:
+
+perf: fps=23.5 cpu=8.84% backend=4.14% backend_busy=6.253% ram=15.1MB private=43.7MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.46 gpu=38.62 game=1.94 media=21.30 volume=0.00 other=0.02
+perf: fps=0.9 cpu=0.29% backend=0.00% backend_busy=0.111% ram=15.2MB private=43.7MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.19 gpu=0.11 game=0.65 media=0.00 volume=0.00 other=0.03
+perf: fps=0.9 cpu=1.18% backend=0.00% backend_busy=0.119% ram=10.7MB private=45.2MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.20 gpu=0.14 game=0.68 media=0.00 volume=0.00 other=0.03
+perf: fps=0.9 cpu=0.59% backend=0.00% backend_busy=0.110% ram=14.5MB private=45.2MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.11 gpu=0.11 game=0.72 media=0.00 volume=0.00 other=0.03
+perf: fps=1.0 cpu=0.00% backend=0.00% backend_busy=0.113% ram=14.7MB private=45.2MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.18 gpu=0.11 game=0.69 media=0.00 volume=0.00 other=0.03
+perf: fps=1.0 cpu=0.00% backend=0.00% backend_busy=0.110% ram=16.3MB private=45.1MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.12 gpu=0.11 game=0.70 media=0.00 volume=0.00 other=0.03
+
+
+island expanded: hwnd=66088 style=0x96000000 exstyle=0x08080098 rect=0,0,1024,640 client=1024x640 foreground=262402
+weather lines: weather: windows location device=Some("Deny") account=None desktop=None | weather: windows location is off, using the internet | weather: place names city=Some("Chase City") locality=Some("Boydton") municipality=Some("Chase City") | weather: Chase City 2° code=0 humidity=77% (Internet)
+island end: hwnd=66088 style=0x96000000 exstyle=0x080800B8 rect=0,0,1024,640 client=1024x640 foreground=262402
+depois de clicar fora: barra de titulo: nao (agora 255,170,40 255,170,40 255,170,40; antes 255,170,40 255,170,40 255,170,40)
+ghost: ui after click: ui: mode=Collapsed hovered=true down=false pointer_known=true | ui: mode=Collapsed hovered=false down=false pointer_known=true | ui: mode=Collapsed hovered=false down=false pointer_known=false
+depois do Ctrl: barra de titulo: nao (agora 255,170,40 255,170,40 255,170,40; antes 255,170,40 255,170,40 255,170,40)
+depois do Ctrl (3 s): barra de titulo: nao (agora 255,170,40 255,170,40 255,170,40; antes 255,170,40 255,170,40 255,170,40)
+volume keys: volume keys: hook installed | volume keys: Up passed to Windows (no audio device) | volume keys: Up passed to Windows (no audio device)
+fake game running: True
+island visible over topmost game: True (pixel 9,9,11)
+perf in game:
+
+perf: fps=0.9 cpu=1.46% backend=0.29% backend_busy=0.116% ram=23.3MB private=46.3MB | mode=Collapsed hovered=false game=true sound=false | backend ms/s: audio=0.19 gpu=0.18 game=0.41 media=0.00 volume=0.00 other=0.03
+perf: fps=0.9 cpu=0.00% backend=0.00% backend_busy=0.095% ram=23.4MB private=46.3MB | mode=Collapsed hovered=false game=true sound=false | backend ms/s: audio=0.20 gpu=0.12 game=0.35 media=0.00 volume=0.00 other=0.03
+
+
+clicks during game that opened the panel: 4 of 4
+game detection: 
+game: fullscreen pid=4312 (powershell) exclusive=false gpu=0.00 fps=None -> false | tracer=true events=4 frames=[(1, "islandbar"), (1, "dwm")]
+game: fullscreen pid=6268 (fake_game) exclusive=false gpu=0.00 fps=None -> false | tracer=true events=18 frames=[(4, "dwm"), (2, "islandbar"), (2, "explorer")]
+game: fullscreen pid=6268 (fake_game) exclusive=false gpu=0.00 fps=Some(38.44623) -> true | tracer=true events=175 frames=[(44, "dwm"), (40, "fake_game"), (5, "explorer"), (1, "islandbar")]
+game: fullscreen pid=6268 (fake_game) exclusive=false gpu=0.01 fps=Some(42.814743) -> true | tracer=true events=180 frames=[(46, "fake_game"), (43, "dwm"), (1, "islandbar")]
+
+
+island last readings: 
+System { cpu: 0.022058845, ram_used_gb: 2.7475815, ram_total_gb: 15.994869, gpu: Some(0.9434173), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=Some(Game { name: "Jogo Falso", fps: Some(59.09965) }) fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.20689654, ram_used_gb: 2.7474518, ram_total_gb: 15.994869, gpu: Some(0.88911885), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=Some(Game { name: "Jogo Falso", fps: None }) fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Auto) }
+System { cpu: 0.0037878156, ram_used_gb: 2.7462463, ram_total_gb: 15.994869, gpu: Some(0.96084195), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=Some(Game { name: "Jogo Falso", fps: Some(48.530407) }) fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Auto) }
+System { cpu: 0.18750006, ram_used_gb: 2.7458267, ram_total_gb: 15.994869, gpu: Some(0.9412636), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=Some(Game { name: "Jogo Falso", fps: Some(50.40242) }) fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.04411763, ram_used_gb: 2.7450943, ram_total_gb: 15.994869, gpu: Some(0.9535311), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=Some(Game { name: "Jogo Falso", fps: Some(56.877792) }) fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.022058845, ram_used_gb: 2.739151, ram_total_gb: 15.994869, gpu: Some(0.3989118), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=Some(Game { name: "Jogo Falso", fps: None }) fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.014925361, ram_used_gb: 2.7371178, ram_total_gb: 15.994869, gpu: Some(0.9433411), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.06343281, ram_used_gb: 2.7372665, ram_total_gb: 15.994869, gpu: Some(0.8586304), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+
+
+fake game stderr: 
+group before: 
+denied app running: True
+group after: 
+denied last readings: 
+System { cpu: 0.0, ram_used_gb: 2.762474, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Denied audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.5, ram_used_gb: 2.7627754, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Denied audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.10984844, ram_used_gb: 2.7627869, ram_total_gb: 15.994869, gpu: Some(0.94371885), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Denied audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.004999995, ram_used_gb: 2.7625122, ram_total_gb: 15.994869, gpu: Some(0.748731), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Denied audio=false Wanted { gpu: true, temp: Pick(Auto) }
+System { cpu: 0.22692305, ram_used_gb: 2.7627182, ram_total_gb: 15.994869, gpu: Some(0.75733083), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Denied audio=false Wanted { gpu: true, temp: Pick(Auto) }
+System { cpu: 0.23863637, ram_used_gb: 2.7551003, ram_total_gb: 15.994869, gpu: Some(0.7694713), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Denied audio=false Wanted { gpu: true, temp: Pick(Auto) }
+System { cpu: 0.093283534, ram_used_gb: 2.7497253, ram_total_gb: 15.994869, gpu: Some(0.8952607), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Denied audio=false Wanted { gpu: true, temp: Pick(Auto) }
+System { cpu: 0.16538465, ram_used_gb: 2.748314, ram_total_gb: 15.994869, gpu: Some(0.7582532), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Denied audio=false Wanted { gpu: true, temp: Pick(Auto) }
+
+
+mesa: mesa3d-26.3.1-release-mingw.7z
+dlls next to exe: clon12compiler.dll, dxil.dll, libdlclose-skip.dll, libEGL.dll, libgallium_wgl.dll, libGLESv1_CM.dll, libGLESv2.dll, libspirv_to_dxil.dll, libVkLayer_MESA_overlay.dll, libVkLayer_MESA_vram_report_limit.dll, openclon12.dll, opengl32.dll, va_win32.dll, va.dll, vaon12_drv_video.dll, vulkan_dzn.dll, vulkan_lvp.dll
+screen: {X=0,Y=0,Width=1024,Height=768}
+alarm app running: True
+alarm start: hwnd=262254 style=0x96000000 exstyle=0x080800B8 rect=0,0,1024,640 client=1024x640 foreground=131430
+alarm after typing: hwnd=262254 style=0x96000000 exstyle=0x08080098 rect=0,0,1024,640 client=1024x640 foreground=131430
+depois de digitar: barra de titulo: nao (agora 175,192,204 147,189,214 136,180,207; antes 175,192,204 147,189,214 136,180,207)
+keyboard lines: keyboard: taken (ok=true) from 0x20166 | keyboard: given back (ok=true) to 0x20166
+depois de digitar e clicar fora: barra de titulo: nao (agora 175,192,204 147,189,214 136,180,207; antes 175,192,204 147,189,214 136,180,207)
+depois de digitar e clicar fora (12 s): barra de titulo: nao (agora 175,192,204 147,189,214 136,180,207; antes 175,192,204 147,189,214 136,180,207)
+perf with alarm counting:
+
+perf: fps=23.8 cpu=34.21% backend=0.00% backend_busy=1.384% ram=3.6MB private=44.2MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.40 gpu=0.17 game=0.05 media=0.00 volume=0.00 other=0.82
+perf: fps=0.9 cpu=0.29% backend=0.00% backend_busy=0.070% ram=15.5MB private=43.8MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.19 gpu=0.11 game=0.02 media=0.00 volume=0.00 other=0.03
+
+
+alarm last readings: 
+System { cpu: 0.017857075, ram_used_gb: 2.9070816, ram_total_gb: 15.994869, gpu: Some(0.014500848), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.0037313104, ram_used_gb: 2.8917809, ram_total_gb: 15.994869, gpu: Some(0.015186545), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.007246375, ram_used_gb: 2.8706627, ram_total_gb: 15.994869, gpu: Some(0.019843686), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.014705896, ram_used_gb: 2.8709297, ram_total_gb: 15.994869, gpu: Some(0.015162373), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.0073801875, ram_used_gb: 2.859539, ram_total_gb: 15.994869, gpu: Some(0.02920629), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.0, ram_used_gb: 2.8476295, ram_total_gb: 15.994869, gpu: Some(0.029290974), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.0036764145, ram_used_gb: 2.8349648, ram_total_gb: 15.994869, gpu: Some(0.016030544), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.014925361, ram_used_gb: 2.8350296, ram_total_gb: 15.994869, gpu: Some(0.016312713), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+
+
+alarm saved after closing: 1796119534
+wake-up task: 2026-12-01T10:05:34 -> --alarm
+alarm-again app running: True
+alarm restore: alarm: restored 10:05:34 (counting: true)
+alarm-again last readings: 
+System { cpu: 0.0, ram_used_gb: 2.894062, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.5, ram_used_gb: 2.8943672, ram_total_gb: 15.994869, gpu: Some(1.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.2830882, ram_used_gb: 2.7465286, ram_total_gb: 15.994869, gpu: Some(0.85836565), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+
+
+ring app running: True
+alarm lines: 
+alarm: wake-up task set for 09:23:52
+alarm: wake-up task removed
+alarm: ringing (sound started: true)
+alarm: sound stopped
+
+
+ring last readings: 
+System { cpu: 0.0, ram_used_gb: 2.751419, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.0, ram_used_gb: 2.7517166, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.1444444, ram_used_gb: 2.7498055, ram_total_gb: 15.994869, gpu: Some(0.89139545), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.032374144, ram_used_gb: 2.7498207, ram_total_gb: 15.994869, gpu: Some(0.9213813), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.022727251, ram_used_gb: 2.7496567, ram_total_gb: 15.994869, gpu: Some(0.9499309), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.059859097, ram_used_gb: 2.7382126, ram_total_gb: 15.994869, gpu: Some(0.9215586), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+
+
+alarm saved after ringing: 
+wake-up task after ringing: none
+closed app running: True
+closed lines: alarm: wake-up task set for 09:24:09
+closed last readings: 
+System { cpu: 0.0, ram_used_gb: 2.760521, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.25, ram_used_gb: 2.7608185, ram_total_gb: 15.994869, gpu: Some(1.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+
+
+islands running after closing: 0
+islands running at alarm time: 1 (expected 1, opened by Windows)
+wake-up task after waking: none
+welcome app running: True
+welcome start: hwnd=589934 style=0x96000000 exstyle=0x080800B8 rect=0,0,1024,640 client=1024x640 foreground=65756
+extension folder: background.js, bridge.js, manifest.json, page.js, popup.html, popup.js, reader.js (expected background.js, bridge.js, manifest.json, page.js)
+settings saved: temp=gpu;show=cpu,gpu,ram,temp;pet=ghost;weather=on (expected temp=gpu;show=cpu,gpu,ram,temp;pet=ghost;weather=on)
+welcome lines: temp sources: Temps { board: None, gpu: None, disk: Some(50.0) } (1 adapters) | store: Stats = temp=gpu;show=cpu,gpu,ram,temp;pet=ghost;weather=on | temp sources: Temps { board: None, gpu: None, disk: Some(50.0) } (1 adapters) | temp sources: Temps { board: None, gpu: None, disk: Some(50.0) } (1 adapters)
+welcome last readings: 
+System { cpu: 0.26865673, ram_used_gb: 2.7602997, ram_total_gb: 15.994869, gpu: Some(0.7673756), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.34926468, ram_used_gb: 2.7761192, ram_total_gb: 15.994869, gpu: Some(0.7463082), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.34420288, ram_used_gb: 2.790638, ram_total_gb: 15.994869, gpu: Some(0.6954667), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.47794116, ram_used_gb: 2.8035126, ram_total_gb: 15.994869, gpu: Some(0.6861962), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.38257575, ram_used_gb: 2.8230743, ram_total_gb: 15.994869, gpu: Some(0.69441396), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.185606, ram_used_gb: 2.8215141, ram_total_gb: 15.994869, gpu: Some(0.8549559), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.03571427, ram_used_gb: 2.8214874, ram_total_gb: 15.994869, gpu: Some(0.9182517), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.07089555, ram_used_gb: 2.8199654, ram_total_gb: 15.994869, gpu: Some(0.9249619), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+
+
+welcome2 app running: True
+after restart: temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+perf idle with pet:
+
+perf: fps=23.0 cpu=16.25% backend=4.37% backend_busy=4.796% ram=15.0MB private=41.1MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.48 gpu=45.03 game=0.20 media=1.45 volume=0.00 other=0.02
+perf: fps=9.9 cpu=7.45% backend=0.31% backend_busy=0.075% ram=15.3MB private=41.0MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.12 gpu=0.15 game=0.02 media=0.00 volume=0.00 other=0.03
+perf: fps=2.6 cpu=1.55% backend=0.00% backend_busy=0.083% ram=20.7MB private=41.6MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.17 gpu=0.13 game=0.02 media=0.00 volume=0.00 other=0.03
+
+
+welcome2 last readings: 
+System { cpu: 0.048507392, ram_used_gb: 2.8291245, ram_total_gb: 15.994869, gpu: Some(0.041442562), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.03358203, ram_used_gb: 2.829174, ram_total_gb: 15.994869, gpu: Some(0.64851695), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.0037878156, ram_used_gb: 2.8290367, ram_total_gb: 15.994869, gpu: Some(0.06019133), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.018656671, ram_used_gb: 2.8289337, ram_total_gb: 15.994869, gpu: Some(0.1476511), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.0075757504, ram_used_gb: 2.82893, ram_total_gb: 15.994869, gpu: Some(0.02669313), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.0037878156, ram_used_gb: 2.8268661, ram_total_gb: 15.994869, gpu: Some(0.029646154), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.011363685, ram_used_gb: 2.826889, ram_total_gb: 15.994869, gpu: Some(0.015037235), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.019230723, ram_used_gb: 2.827076, ram_total_gb: 15.994869, gpu: Some(0.015630877), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+
+
+ifood app running: True
+order preparing: 204
+order shipping: 204
+new message: 204
+ifood: hwnd=983066 style=0x96000000 exstyle=0x080800B8 rect=0,0,1024,640 client=1024x640 foreground=65680
+map lines: 
+from a website (expected 403): 403
+without origin (expected 403): 403
+perf idle with order:
+
+perf: fps=2.6 cpu=1.24% backend=0.31% backend_busy=0.087% ram=27.7MB private=51.8MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.17 gpu=0.14 game=0.02 media=0.00 volume=0.00 other=0.03
+perf: fps=2.4 cpu=1.56% backend=0.00% backend_busy=0.080% ram=27.9MB private=51.7MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.13 gpu=0.13 game=0.02 media=0.00 volume=0.00 other=0.03
+
+
+tab closed: 204
+login expired: 204
+login ok: 204
+ifood lines: ifood: listening on 127.0.0.1:47615 | ifood: order 0a1b2c3d Preparing eta=20:10-20:25 chats=0 | ifood: order 0a1b2c3d Shipping code=yes chats=0 | ifood: order 0a1b2c3d Shipping code=yes chats=1 | ifood: login expired
+ifood last readings: 
+System { cpu: 0.0, ram_used_gb: 2.819233, ram_total_gb: 15.994869, gpu: Some(0.016740551), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.0, ram_used_gb: 2.819027, ram_total_gb: 15.994869, gpu: Some(0.015172946), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.014925361, ram_used_gb: 2.816452, ram_total_gb: 15.994869, gpu: Some(0.5594069), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.0, ram_used_gb: 2.8162766, ram_total_gb: 15.994869, gpu: Some(0.13372746), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.022727251, ram_used_gb: 2.8162766, ram_total_gb: 15.994869, gpu: Some(0.37693962), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.022388041, ram_used_gb: 2.8153076, ram_total_gb: 15.994869, gpu: Some(0.88912076), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.034090877, ram_used_gb: 2.8144722, ram_total_gb: 15.994869, gpu: Some(0.77021104), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.06343281, ram_used_gb: 2.8132858, ram_total_gb: 15.994869, gpu: Some(0.5728339), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+
+
+extension seen (registry): 1796117082
+ifood-welcome app running: True
+ifood-welcome last readings: 
+System { cpu: 0.0, ram_used_gb: 2.8337479, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.25, ram_used_gb: 2.8340569, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.3897059, ram_used_gb: 2.8331451, ram_total_gb: 15.994869, gpu: Some(0.65491045), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: All }
+
+
+location app running: True
+location: hwnd=852110 style=0x96000000 exstyle=0x080800B8 rect=0,0,1024,640 client=1024x640 foreground=65680
+location lines: weather: permission asked, allowed=false
+location last readings: 
+System { cpu: 0.07421881, ram_used_gb: 2.8235474, ram_total_gb: 15.994869, gpu: Some(0.88419527), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.3208955, ram_used_gb: 2.8235855, ram_total_gb: 15.994869, gpu: Some(0.6800423), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.13076925, ram_used_gb: 2.8415337, ram_total_gb: 15.994869, gpu: Some(0.8752958), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.32575756, ram_used_gb: 2.842842, ram_total_gb: 15.994869, gpu: Some(0.6631538), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.12692302, ram_used_gb: 2.8430023, ram_total_gb: 15.994869, gpu: Some(0.82293284), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.30078125, ram_used_gb: 2.8392372, ram_total_gb: 15.994869, gpu: Some(0.6399919), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.121212125, ram_used_gb: 2.8386192, ram_total_gb: 15.994869, gpu: Some(0.84142184), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.37692308, ram_used_gb: 2.8381958, ram_total_gb: 15.994869, gpu: Some(0.5445582), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+
+
+battery app running: True
+battery: hwnd=917670 style=0x96000000 exstyle=0x080800B8 rect=0,0,1024,640 client=1024x640 foreground=65680
+battery last readings: 
+System { cpu: 0.0, ram_used_gb: 2.8371124, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.25, ram_used_gb: 2.8374786, ram_total_gb: 15.994869, gpu: Some(1.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.02611947, ram_used_gb: 2.8369217, ram_total_gb: 15.994869, gpu: Some(0.9452815), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.111940324, ram_used_gb: 2.834652, ram_total_gb: 15.994869, gpu: Some(0.83347434), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.25, ram_used_gb: 2.8346214, ram_total_gb: 15.994869, gpu: Some(0.8727294), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.015151501, ram_used_gb: 2.8224487, ram_total_gb: 15.994869, gpu: Some(0.964763), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+
+
+water app running: True
+water: hwnd=1245210 style=0x96000000 exstyle=0x080800B8 rect=0,0,1024,640 client=1024x640 foreground=65680
+water lines: pet: lembrete de beber agua
+water last readings: 
+System { cpu: 0.0, ram_used_gb: 2.8359108, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.0, ram_used_gb: 2.8362122, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.003623128, ram_used_gb: 2.8346748, ram_total_gb: 15.994869, gpu: Some(0.9775259), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.115942, ram_used_gb: 2.8346786, ram_total_gb: 15.994869, gpu: Some(0.6717519), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+System { cpu: 0.01838231, ram_used_gb: 2.8343735, ram_total_gb: 15.994869, gpu: Some(0.81833047), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+
+
