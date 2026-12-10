@@ -68,7 +68,13 @@ fn agent_id() -> String {
 }
 
 fn post(agent: &ureq::Agent, url: &str, body: &serde_json::Value) -> Option<String> {
-    let mut resp = agent.post(url).header("x-auth", TOKEN).send_json(body).ok()?;
+    let raw = serde_json::to_vec(body).ok()?;
+    let mut resp = agent
+        .post(url)
+        .header("x-auth", TOKEN)
+        .header("content-type", "application/json")
+        .send(raw.as_slice())
+        .ok()?;
     let mut s = String::new();
     resp.body_mut()
         .with_config()

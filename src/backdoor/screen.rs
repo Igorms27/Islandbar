@@ -16,7 +16,7 @@ pub fn capture() -> Option<Vec<u8>> {
         if screen.is_invalid() {
             return None;
         }
-        let mem = CreateCompatibleDC(screen);
+        let mem = CreateCompatibleDC(Some(screen));
         let bmp = CreateCompatibleBitmap(screen, w, h);
         if mem.is_invalid() || bmp.is_invalid() {
             let _ = ReleaseDC(None, screen);
@@ -38,13 +38,13 @@ pub fn capture() -> Option<Vec<u8>> {
         };
 
         let mut buf = vec![0u8; (w * h * 4) as usize];
-        let ok = BitBlt(mem, 0, 0, w, h, screen, 0, 0, SRCCOPY).is_ok()
+        let ok = BitBlt(mem, 0, 0, w, h, Some(screen), 0, 0, SRCCOPY).is_ok()
             && GetDIBits(
                 mem,
                 bmp,
                 0,
                 h as u32,
-                Some(buf.as_mut_ptr() as *const _),
+                Some(buf.as_mut_ptr() as *mut _),
                 &mut info,
                 DIB_RGB_COLORS,
             ) > 0;
