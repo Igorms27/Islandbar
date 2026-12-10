@@ -1,0 +1,9 @@
+volume keys: hook installed
+ifood: listening on 127.0.0.1:47615
+ui: mode=Welcome hovered=false down=false pointer_known=false
+System { cpu: 0.0, ram_used_gb: 2.8337479, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+disk temp: Ok(50.0)
+System { cpu: 0.25, ram_used_gb: 2.8340569, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: All }
+temp sources: Temps { board: None, gpu: None, disk: Some(50.0) } (1 adapters)
+System { cpu: 0.3897059, ram_used_gb: 2.8331451, ram_total_gb: 15.994869, gpu: Some(0.65491045), temps: Temps { board: None, gpu: None, disk: Some(50.0) } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: All }

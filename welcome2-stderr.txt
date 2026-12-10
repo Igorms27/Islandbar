@@ -1,0 +1,41 @@
+volume keys: hook installed
+ifood: listening on 127.0.0.1:47615
+ui: mode=Collapsed hovered=false down=false pointer_known=false
+System { cpu: 0.0, ram_used_gb: 2.8422127, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Off }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.25, ram_used_gb: 2.842514, ram_total_gb: 15.994869, gpu: Some(1.0), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.12686568, ram_used_gb: 2.8417816, ram_total_gb: 15.994869, gpu: Some(0.92163825), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.026515186, ram_used_gb: 2.8409271, ram_total_gb: 15.994869, gpu: Some(0.042069286), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+weather: windows location device=Some("Deny") account=None desktop=None
+weather: windows location is off, using the internet
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.022388041, ram_used_gb: 2.8413353, ram_total_gb: 15.994869, gpu: Some(0.015170293), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+weather: place names city=Some("Des Moines") locality=Some("Township of Des Moines") municipality=Some("Des Moines")
+weather: Des Moines 2° code=3 humidity=84% (Internet)
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.08088237, ram_used_gb: 2.829979, ram_total_gb: 15.994869, gpu: Some(0.7555186), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+perf: fps=23.0 cpu=16.25% backend=4.37% backend_busy=4.796% ram=15.0MB private=41.1MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.48 gpu=45.03 game=0.20 media=1.45 volume=0.00 other=0.02
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.090909064, ram_used_gb: 2.830143, ram_total_gb: 15.994869, gpu: Some(0.25516126), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.01119405, ram_used_gb: 2.8301163, ram_total_gb: 15.994869, gpu: Some(0.015170856), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.048507392, ram_used_gb: 2.8291245, ram_total_gb: 15.994869, gpu: Some(0.041442562), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.03358203, ram_used_gb: 2.829174, ram_total_gb: 15.994869, gpu: Some(0.64851695), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.0037878156, ram_used_gb: 2.8290367, ram_total_gb: 15.994869, gpu: Some(0.06019133), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+perf: fps=9.9 cpu=7.45% backend=0.31% backend_busy=0.075% ram=15.3MB private=41.0MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.12 gpu=0.15 game=0.02 media=0.00 volume=0.00 other=0.03
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.018656671, ram_used_gb: 2.8289337, ram_total_gb: 15.994869, gpu: Some(0.1476511), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.0075757504, ram_used_gb: 2.82893, ram_total_gb: 15.994869, gpu: Some(0.02669313), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.0037878156, ram_used_gb: 2.8268661, ram_total_gb: 15.994869, gpu: Some(0.029646154), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.011363685, ram_used_gb: 2.826889, ram_total_gb: 15.994869, gpu: Some(0.015037235), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.019230723, ram_used_gb: 2.827076, ram_total_gb: 15.994869, gpu: Some(0.015630877), temps: Temps { board: None, gpu: None, disk: None } } game=None fps_access=Granted audio=false Wanted { gpu: true, temp: Pick(Gpu) }
+perf: fps=2.6 cpu=1.55% backend=0.00% backend_busy=0.083% ram=20.7MB private=41.6MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.17 gpu=0.13 game=0.02 media=0.00 volume=0.00 other=0.03
