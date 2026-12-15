@@ -9,10 +9,8 @@
 //!
 //! Navegadores e players de vídeo ficam de fora.
 
-use super::fps::{self, FpsTracer, StartError};
-use super::{FpsAccess, Game};
+use super::Game;
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
 
 use windows::core::PWSTR;
 use windows::Win32::Foundation::{CloseHandle, HWND, RECT};
@@ -29,12 +27,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 /// Uso de GPU a partir do qual um programa em tela cheia conta como jogo.
 const GAME_GPU: f32 = 0.10;
-/// Quadros por segundo a partir dos quais conta como jogo.
-const GAME_FPS: f32 = 20.0;
 /// Leituras seguidas necessárias para entrar no (ou sair do) modo jogo.
 const CONFIRMATIONS: u32 = 2;
-/// Sem tela cheia por este tempo, a medição de FPS é desligada.
-const TRACER_IDLE: Duration = Duration::from_secs(10);
 /// Tolerância em pixels para considerar tela cheia: jogos em "borderless
 /// windowed" podem criar a janela ligeiramente maior que o monitor (moldura
 /// estendida do DWM) ou menor.
@@ -76,11 +70,6 @@ struct Fullscreen {
 }
 
 pub struct GameWatcher {
-    access: FpsAccess,
-    tracer: Option<FpsTracer>,
-    tracer_failed: bool,
-    last_fullscreen: Option<Instant>,
-    last_update: Instant,
     /// Janela candidata e quantas leituras seguidas ela pareceu um jogo.
     candidate: Option<(isize, u32)>,
     /// Janela confirmada como jogo e o nome a mostrar.
@@ -93,30 +82,12 @@ pub struct GameWatcher {
 
 impl GameWatcher {
     pub fn new() -> Self {
-        fps::stop_session();
-        let denied = std::env::var_os("ISLANDBAR_DEBUG_FPS_DENIED").is_some() || !fps::has_access();
         Self {
-            access: if denied { FpsAccess::Denied } else { FpsAccess::Granted },
-            tracer: None,
-            tracer_failed: false,
-            last_fullscreen: None,
-            last_update: Instant::now(),
             candidate: None,
             active: None,
             misses: 0,
             seen: None,
             debug: std::env::var_os("ISLANDBAR_DEBUG_GAME").is_some(),
-        }
-    }
-
-    pub fn access(&self) -> FpsAccess {
-        self.access
-    }
-
-    pub fn request_access(&mut self) {
-        if self.access == FpsAccess::Denied {
-            fps::request_access();
-            self.access = FpsAccess::Requested;
         }
     }
 
@@ -131,45 +102,29 @@ impl GameWatcher {
     /// Chamar cerca de uma vez por segundo, logo depois de `look`.
     /// `gpu_by_pid` é o uso de GPU de cada programa.
     pub fn update(&mut self, gpu_by_pid: &HashMap<u32, f32>) -> Option<Game> {
-        let now = Instant::now();
-        let elapsed = (now - self.last_update).as_secs_f32().max(0.001);
-        self.last_update = now;
-
         let fullscreen = self.seen.take();
-        self.manage_tracer(fullscreen.is_some(), now);
-        let presents = self.tracer.as_ref().map(FpsTracer::take);
 
         let Some(fullscreen) = fullscreen else {
             return self.miss();
         };
-        let fps = presents
-            .as_ref()
-            .and_then(|p| p.get(&fullscreen.pid))
-            .map(|p| p.frames() as f32 / elapsed)
-            .filter(|fps| *fps >= 1.0);
 
         // Já confirmado: continua enquanto for a mesma janela.
         if let Some((window, name)) = &self.active {
             if *window == fullscreen.window {
                 self.misses = 0;
-                return Some(Game { name: name.clone(), fps });
+                return Some(Game { name: name.clone() });
             }
             return self.miss();
         }
 
         let gpu = gpu_by_pid.get(&fullscreen.pid).copied().unwrap_or(0.0);
-        let looks_like_game = fullscreen.exclusive || gpu >= GAME_GPU || fps.is_some_and(|f| f >= GAME_FPS);
+        let looks_like_game = fullscreen.exclusive || gpu >= GAME_GPU;
         if self.debug {
-            let seen = fps::EVENTS_SEEN.swap(0, std::sync::atomic::Ordering::Relaxed);
-            let mut busiest: Vec<_> = presents.iter().flatten().map(|(pid, p)| (p.frames(), exe_stem(*pid))).collect();
-            busiest.sort_unstable_by(|a, b| b.cmp(a));
-            busiest.truncate(4);
             crate::perf::line(format!(
-                "game: fullscreen pid={} ({}) exclusive={} gpu={gpu:.2} fps={fps:?} -> {looks_like_game} | tracer={} events={seen} frames={busiest:?}",
+                "game: fullscreen pid={} ({}) exclusive={} gpu={gpu:.2} -> {looks_like_game}",
                 fullscreen.pid,
                 exe_stem(fullscreen.pid),
                 fullscreen.exclusive,
-                self.tracer.is_some()
             ));
         }
         if !looks_like_game {
@@ -188,7 +143,7 @@ impl GameWatcher {
         let name = unsafe { window_title(fullscreen.window) }.unwrap_or_else(|| process_name(fullscreen.pid));
         self.active = Some((fullscreen.window, name.clone()));
         self.misses = 0;
-        Some(Game { name, fps })
+        Some(Game { name })
     }
 
     /// A janela do jogo não está mais em primeiro plano em tela cheia.
@@ -198,29 +153,8 @@ impl GameWatcher {
         if self.misses >= CONFIRMATIONS {
             self.active = None;
         }
-        // Tolera uma leitura ruim (ex.: troca rápida de janela) sem piscar a pílula.
-        self.active.as_ref().map(|(_, name)| Game { name: name.clone(), fps: None })
-    }
-
-    /// Só mede FPS enquanto há algo em tela cheia; fora disso a sessão fica desligada.
-    fn manage_tracer(&mut self, fullscreen: bool, now: Instant) {
-        if fullscreen {
-            self.last_fullscreen = Some(now);
-            if self.tracer.is_none() && self.access == FpsAccess::Granted && !self.tracer_failed {
-                match FpsTracer::start() {
-                    Ok(tracer) => self.tracer = Some(tracer),
-                    Err(StartError::AccessDenied) => self.access = FpsAccess::Denied,
-                    Err(StartError::Other(code)) => {
-                        self.tracer_failed = true;
-                        if self.debug {
-                            eprintln!("game: fps tracer failed with error {code}");
-                        }
-                    }
-                }
-            }
-        } else if self.last_fullscreen.is_none_or(|at| now - at >= TRACER_IDLE) {
-            self.tracer = None;
-        }
+        // Tolera uma leitura ruim (ex.: troca rápida de janela) sem piscar.
+        self.active.as_ref().map(|(_, name)| Game { name: name.clone() })
     }
 }
 

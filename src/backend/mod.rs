@@ -12,8 +12,6 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 #[cfg(windows)]
-mod fps;
-#[cfg(windows)]
 mod game;
 #[cfg(windows)]
 mod keys;
@@ -120,28 +118,12 @@ impl System {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Game {
     pub name: String,
-    /// Quadros por segundo. `None` quando não dá para medir.
-    pub fps: Option<f32>,
-}
-
-/// O Windows só deixa medir o FPS de outros programas com uma permissão
-/// (a mesma que a Xbox Game Bar pede).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[cfg_attr(not(windows), allow(dead_code))]
-pub enum FpsAccess {
-    #[default]
-    Granted,
-    /// Falta a permissão.
-    Denied,
-    /// A permissão foi pedida; só vale depois de sair e entrar no Windows.
-    Requested,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
     pub system: System,
     pub game: Option<Game>,
-    pub fps_access: FpsAccess,
     pub master: f32,
     pub master_muted: bool,
     pub master_peak: f32,
@@ -177,8 +159,6 @@ pub enum Command {
     /// a barrinha de volume do Windows não aparecer junto com o aviso da ilha).
     #[cfg_attr(not(windows), allow(dead_code))] // fora do Windows ninguém aperta
     VolumeKey(VolumeKey),
-    /// Pede ao Windows a permissão para medir FPS.
-    EnableFps,
     /// A interface avisa quando o painel abre ou fecha. Com ele fechado o
     /// backend não lê o que só aparece no painel (volume de cada app,
     /// temperatura...).
@@ -232,11 +212,7 @@ impl Backend {
 }
 
 /// Desfaz o que não some sozinho quando o programa fecha.
-pub fn shutdown() {
-    // A sessão de medição de FPS continuaria aberta no Windows.
-    #[cfg(windows)]
-    fps::stop_session();
-}
+pub fn shutdown() {}
 
 fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
     #[cfg(windows)]

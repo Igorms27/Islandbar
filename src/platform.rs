@@ -543,3 +543,100 @@ pub fn quit_requested() -> bool {
     #[cfg(not(windows))]
     false
 }
+
+/// Tema (claro/escuro) e cor de destaque configurados no Windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowsTheme {
+    pub dark: bool,
+    pub accent: [u8; 3],
+}
+
+/// Lê o tema atual e a cor de destaque do Windows (ou `ISLANDBAR_THEME=light|dark`).
+pub fn windows_theme() -> WindowsTheme {
+    #[cfg(windows)]
+    {
+        theme::read()
+    }
+    #[cfg(not(windows))]
+    {
+        let dark = std::env::var("ISLANDBAR_THEME").as_deref() != Ok("light");
+        let accent = if dark { [96, 205, 255] } else { [0, 103, 192] };
+        WindowsTheme { dark, accent }
+    }
+}
+
+#[cfg(windows)]
+mod theme {
+    use super::WindowsTheme;
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+
+    fn read_dword(subkey: PCWSTR, value: PCWSTR) -> Option<u32> {
+        let mut data = 0u32;
+        let mut size = std::mem::size_of::<u32>() as u32;
+        unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                subkey,
+                value,
+                RRF_RT_REG_DWORD,
+                None,
+                Some(&mut data as *mut u32 as *mut std::ffi::c_void),
+                Some(&mut size),
+            )
+        }
+        .ok()
+        .ok()?;
+        Some(data)
+    }
+
+    pub fn read() -> WindowsTheme {
+        let dark = match std::env::var("ISLANDBAR_THEME").as_deref() {
+            Ok("light") => false,
+            Ok("dark") => true,
+            _ => read_dword(
+                w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+                w!("AppsUseLightTheme"),
+            )
+            .is_none_or(|v| v == 0),
+        };
+
+        let raw = read_dword(w!("Software\\Microsoft\\Windows\\DWM"), w!("AccentColor"));
+        let accent = raw.and_then(|v| adjust_accent(v, dark)).unwrap_or_else(|| {
+            if dark {
+                [96, 205, 255]
+            } else {
+                [0, 103, 192]
+            }
+        });
+        WindowsTheme { dark, accent }
+    }
+
+    /// Converte `0xAABBGGRR` do DWM e garante contraste estilo WinUI 3 para o tema.
+    fn adjust_accent(abgr: u32, dark: bool) -> Option<[u8; 3]> {
+        let mut r = (abgr & 0xFF) as f32;
+        let mut g = ((abgr >> 8) & 0xFF) as f32;
+        let mut b = ((abgr >> 16) & 0xFF) as f32;
+        let max = r.max(g).max(b);
+        let min = r.min(g).min(b);
+        // Cor muito acinzentada ou quase preta/branca cai no Azul Fluent padrão.
+        if max - min < 18.0 {
+            return None;
+        }
+        if dark && max < 155.0 {
+            let k = ((155.0 - max) / (255.0 - max).max(1.0)).clamp(0.0, 0.55);
+            r += (255.0 - r) * k;
+            g += (255.0 - g) * k;
+            b += (255.0 - b) * k;
+        } else if !dark {
+            let luma = 0.299 * r + 0.587 * g + 0.114 * b;
+            if luma > 160.0 {
+                let k = ((luma - 160.0) / luma).clamp(0.0, 0.45);
+                r *= 1.0 - k;
+                g *= 1.0 - k;
+                b *= 1.0 - k;
+            }
+        }
+        Some([r.round() as u8, g.round() as u8, b.round() as u8])
+    }
+}

@@ -178,7 +178,6 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
                     // Lê já, com a escolha nova (o cartão mostra os sensores na hora).
                     (system_due, next_tick) = (now, now);
                 }
-                Ok(Command::EnableFps) => games.request_access(),
                 Ok(Command::VolumeKey(key)) => {
                     if let Some(audio) = &audio {
                         if let Err(err) = unsafe { volume_key(audio, key) } {
@@ -265,8 +264,7 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
             crate::perf::record_backend_thread();
             if debug_system {
                 crate::perf::line(format!(
-                    "{system:?} game={game:?} fps_access={:?} audio={} {wanted:?}",
-                    games.access(),
+                    "{system:?} game={game:?} audio={} {wanted:?}",
                     audio.is_some()
                 ));
             }
@@ -341,7 +339,6 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
                 shared.game.clone_from(&game);
                 shared.media.clone_from(&media);
             }
-            shared.fps_access = games.access();
         }
 
         if changed {
@@ -499,8 +496,7 @@ unsafe fn apply(cmd: Command, audio: Option<&Audio>, media: Option<&MediaManager
             current_session(media)?.TrySkipPreviousAsync()?;
         }
         // Tratados no laço principal.
-        Command::EnableFps
-        | Command::Panel(_)
+        Command::Panel(_)
         | Command::Stats { .. }
         | Command::SetDevice(_)
         | Command::VolumeKey(_) => {}

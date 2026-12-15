@@ -4,7 +4,7 @@
 //! números do sistema uma vez por segundo, e acorda a interface só quando
 //! algo que ela mostra mudou.
 
-use super::{Command, Device, FpsAccess, Game, Media, Session, Shared, Snapshot, System, Temps, VolumeKey, Wake};
+use super::{Command, Device, Game, Media, Session, Shared, Snapshot, System, Temps, VolumeKey, Wake};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
@@ -30,9 +30,6 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
     let debug_game = std::env::var_os("ISLANDBAR_DEBUG_GAME").is_some();
     // ISLANDBAR_DEBUG_SILENT=1: nenhum som tocando (para testar a ilha parada).
     let silent = std::env::var_os("ISLANDBAR_DEBUG_SILENT").is_some();
-    if std::env::var_os("ISLANDBAR_DEBUG_FPS_DENIED").is_some() {
-        snap.fps_access = FpsAccess::Denied;
-    }
     if std::env::var_os("ISLANDBAR_DEBUG_NO_MEDIA").is_some() {
         snap.media = None;
     }
@@ -80,7 +77,6 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
                         }
                     }
                 }
-                Command::EnableFps => snap.fps_access = FpsAccess::Requested,
                 Command::Panel(open) => panel = open,
                 Command::Stats { settings, welcome } => {
                     crate::perf::line(format!("stats: {settings:?} welcome={welcome}"));
@@ -114,7 +110,7 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
             };
             // ISLANDBAR_DEBUG_GAME=1 simula um jogo em tela cheia depois de 3 segundos.
             if debug_game && t > 3.0 {
-                snap.game = Some(Game { name: "Jogo de teste".into(), fps: Some(140.0 + 8.0 * (t * 1.3).sin()) });
+                snap.game = Some(Game { name: "Jogo de teste".into() });
             }
         }
 

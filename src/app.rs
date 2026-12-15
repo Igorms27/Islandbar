@@ -4,13 +4,13 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, ecolor::Hsva, epaint::Shadow, pos2, vec2, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense,
-    Shape, Stroke, StrokeKind, Ui, Vec2,
+    self, epaint::Shadow, pos2, vec2, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke,
+    StrokeKind, Ui, Vec2,
 };
 
 use crate::alarm::{self, Alarm};
 use crate::anim::{meter, smoothstep, Spring};
-use crate::backend::{Backend, Command, Device, FpsAccess, Game, Snapshot, System, TempSource};
+use crate::backend::{Backend, Command, Device, Snapshot, System, TempSource};
 use crate::battery::{self, AlertTracker, LowBatteryAlert, PanelBatteries, Peripheral};
 use crate::delivery::{self, Order, Stage};
 use crate::map::{self, Map};
@@ -40,15 +40,13 @@ const TILE_GAP: f32 = 8.0;
 /// Duas fileiras de mostradores + respiro.
 const STATS_HEIGHT: f32 = 2.0 * TILE_HEIGHT + TILE_GAP + 12.0;
 const FOOTER_HEIGHT: f32 = 30.0;
-/// Linha do painel que oferece ativar o FPS (só aparece sem a permissão).
-const FPS_ROW_HEIGHT: f32 = 36.0;
 /// Faixinha compacta de periféricos sem fio (mouse, teclado, controle...).
 const BATTERY_ROW_HEIGHT: f32 = 30.0;
 const BATTERIES_PER_ROW: usize = 3;
 const MAX_STRIP_BATTERIES: usize = 6;
-/// Pílula do modo jogo: um pouco menor que a principal.
-const GAME_PILL_HEIGHT: f32 = 30.0;
-const GAME_PILL_GAP: f32 = 8.0;
+/// Pílula lateral do pedido do iFood.
+const ORDER_PILL_HEIGHT: f32 = 30.0;
+const ORDER_PILL_GAP: f32 = 8.0;
 const WELCOME_SIZE: Vec2 = vec2(400.0, 434.0);
 const MAX_APPS: usize = 7;
 /// Fileira de botões para escolher a saída de som ou o microfone.
@@ -105,18 +103,79 @@ const SOUND: f32 = 0.005;
 /// Tempo sem uso até devolver ao Windows a memória que ficou parada.
 const TRIM_AFTER: Duration = Duration::from_secs(30);
 
-const ISLAND: Color32 = Color32::from_rgb(9, 9, 11);
-const GLASS_BG: Color32 = Color32::from_rgba_premultiplied(11, 11, 16, 224);
-const GLASS_HOVER: Color32 = Color32::from_rgba_premultiplied(22, 24, 31, 232);
-const GLASS_HIGHLIGHT: Color32 = Color32::from_rgba_premultiplied(18, 18, 18, 18);
-const GLASS_BORDER: Color32 = Color32::from_rgba_premultiplied(42, 42, 42, 42);
 /// Vermelho da pílula do pedido (cor de comida/entrega).
 const FOOD: Color32 = Color32::from_rgb(234, 29, 44);
 /// Previsão de entrega que já passou.
 const LATE: Color32 = Color32::from_rgb(255, 159, 10);
-const TEXT: Color32 = Color32::from_rgb(245, 245, 247);
-const TEXT_DIM: Color32 = Color32::from_rgb(150, 150, 158);
 const MASTER_KEY: &str = "\0master";
+const THEME_POLL: Duration = Duration::from_secs(5);
+
+/// Paleta nativa do Windows 11 (Acrylic Glass) derivada do tema e da cor de destaque.
+#[derive(Clone, Copy)]
+struct Palette {
+    notch_bg: Color32,
+    surface_subtle: Color32,
+    surface_hover: Color32,
+    surface_card: Color32,
+    sheen: Color32,
+    border: Color32,
+    border_strong: Color32,
+    text: Color32,
+    text_dim: Color32,
+    track: Color32,
+    accent: Color32,
+    accent_text: Color32,
+    accent_soft: Color32,
+    thumb_outer: Color32,
+    pet_cutout: Color32,
+    shadow_alpha: u8,
+}
+
+impl Palette {
+    fn from_theme(theme: platform::WindowsTheme) -> Self {
+        let [r, g, b] = theme.accent;
+        let accent = Color32::from_rgb(r, g, b);
+        if theme.dark {
+            Self {
+                notch_bg: Color32::from_rgba_unmultiplied(28, 30, 36, 224),
+                surface_subtle: Color32::from_rgba_unmultiplied(255, 255, 255, 16),
+                surface_hover: Color32::from_rgba_unmultiplied(255, 255, 255, 26),
+                surface_card: Color32::from_rgba_unmultiplied(44, 46, 54, 215),
+                sheen: Color32::from_rgba_unmultiplied(255, 255, 255, 14),
+                border: Color32::from_rgba_unmultiplied(255, 255, 255, 26),
+                border_strong: Color32::from_rgba_unmultiplied(255, 255, 255, 48),
+                text: Color32::from_rgb(255, 255, 255),
+                text_dim: Color32::from_rgb(179, 179, 184),
+                track: Color32::from_rgba_unmultiplied(255, 255, 255, 42),
+                accent,
+                accent_text: Color32::from_rgb(10, 18, 28),
+                accent_soft: fade(accent, 0.18),
+                thumb_outer: Color32::from_rgb(43, 43, 48),
+                pet_cutout: Color32::from_rgb(28, 30, 36),
+                shadow_alpha: 120,
+            }
+        } else {
+            Self {
+                notch_bg: Color32::from_rgba_unmultiplied(246, 248, 252, 232),
+                surface_subtle: Color32::from_rgba_unmultiplied(0, 0, 0, 11),
+                surface_hover: Color32::from_rgba_unmultiplied(0, 0, 0, 19),
+                surface_card: Color32::from_rgba_unmultiplied(255, 255, 255, 230),
+                sheen: Color32::from_rgba_unmultiplied(255, 255, 255, 90),
+                border: Color32::from_rgba_unmultiplied(0, 0, 0, 24),
+                border_strong: Color32::from_rgba_unmultiplied(0, 0, 0, 40),
+                text: Color32::from_rgb(26, 26, 26),
+                text_dim: Color32::from_rgb(94, 94, 102),
+                track: Color32::from_rgba_unmultiplied(0, 0, 0, 38),
+                accent,
+                accent_text: Color32::WHITE,
+                accent_soft: fade(accent, 0.13),
+                thumb_outer: Color32::WHITE,
+                pet_cutout: Color32::from_rgb(246, 248, 252),
+                shadow_alpha: 45,
+            }
+        }
+    }
+}
 
 /// Número do alarme sendo digitado.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -165,11 +224,6 @@ pub struct IslandApp {
     reveal: Spring,
     /// Tempo com o mouse fora antes de recolher o notch.
     hide_timer: f32,
-    /// 0 = sem jogo, 1 = pílula do modo jogo aberta.
-    game: Spring,
-    game_width: Spring,
-    /// Último jogo visto (continua desenhado enquanto a pílula fecha).
-    last_game: Option<Game>,
     /// 0 = sem pedido, 1 = pílula do pedido do iFood aberta (à esquerda da ilha).
     order: Spring,
     order_width: Spring,
@@ -272,6 +326,9 @@ pub struct IslandApp {
     /// Variáveis só para testes: estado fixo e fundo cinza.
     pinned: bool,
     debug_bg: bool,
+    /// Tema e cor de destaque atuais do Windows (atualizados periodicamente).
+    theme: platform::WindowsTheme,
+    theme_checked: Instant,
 }
 
 impl IslandApp {
@@ -308,12 +365,9 @@ impl IslandApp {
             hover: Spring::smooth(0.0),
             reveal: Spring::bouncy(if mode == Mode::Collapsed && !pinned { 0.0 } else { 1.0 }),
             hide_timer: 0.0,
-            game: Spring::bouncy(0.0),
-            game_width: Spring::bouncy(120.0),
-            last_game: None,
             order: Spring::bouncy(0.0),
             order_width: Spring::bouncy(160.0),
-            order_height: Spring::bouncy(GAME_PILL_HEIGHT),
+            order_height: Spring::bouncy(ORDER_PILL_HEIGHT),
             last_order: None,
             order_bumped: None,
             extension_opened: false,
@@ -368,6 +422,8 @@ impl IslandApp {
             trimmed: false,
             pinned,
             debug_bg: std::env::var_os("ISLANDBAR_DEBUG_BG").is_some(),
+            theme: platform::windows_theme(),
+            theme_checked: Instant::now(),
         }
     }
 
@@ -431,9 +487,8 @@ impl IslandApp {
         match self.mode {
             Mode::Welcome => WELCOME_SIZE,
             Mode::Collapsed | Mode::Order => {
-                // Sem música a pílula mostra o uso do PC; quanto mais números, mais larga.
-                // (No modo jogo esses números vão para a pílula ao lado.)
-                let stats = snap.media.is_none() && snap.game.is_none() && self.notice_timer <= 0.0;
+                // Sem música o notch mostra o uso do PC.
+                let stats = snap.media.is_none() && self.notice_timer <= 0.0;
                 let shown = if stats { self.pill_stats(&snap.system).len() as f32 } else { 0.0 };
                 let mut width = (150.0 + 50.0 * shown).max(250.0);
                 if snap.media.is_some() {
@@ -454,9 +509,7 @@ impl IslandApp {
                     HUD_SIZE
                 }
             }
-            Mode::Expanded => {
-                vec2(EXPANDED_WIDTH, panel_fixed_height(snap, strip_len) + self.middle_height(snap, strip_len))
-            }
+            Mode::Expanded => vec2(EXPANDED_WIDTH, panel_fixed_height(strip_len) + self.middle_height(snap, strip_len)),
             Mode::Ringing => RINGING_SIZE,
         }
     }
@@ -641,7 +694,7 @@ impl eframe::App for IslandApp {
 
         let island = notch_rect(middle, w, h, self.reveal.value);
         let notch_visible = self.reveal.value > 0.05;
-        let radius = if self.mode == Mode::Collapsed { (h * 0.42).min(16.0) } else { (h / 2.0).min(24.0) };
+        let radius = if self.mode == Mode::Collapsed { (h * 0.40).min(15.0) } else { (h / 2.0).min(16.0) };
 
         // --- Mouse e troca de estados ---
         // Ctrl com o mouse em cima: a ilha sai da frente (some e deixa os
@@ -844,7 +897,11 @@ impl eframe::App for IslandApp {
         self.hover.update(dt);
 
         // --- Desenho ---
-        let accent = accent_color(time);
+        if now.duration_since(self.theme_checked) >= THEME_POLL {
+            self.theme = platform::windows_theme();
+            self.theme_checked = now;
+        }
+        let pal = Palette::from_theme(self.theme);
         let reveal_alpha = smoothstep(self.reveal.value);
         let mut order_highlight = false;
         if reveal_alpha > 0.01 {
@@ -852,10 +909,7 @@ impl eframe::App for IslandApp {
             // Saindo da frente (Ctrl) ou escondido no topo: tudo vai sumindo junto.
             painter.set_opacity((1.0 - smoothstep(self.ghost_fade.value)) * reveal_alpha);
 
-            let glow = (0.10 + self.master_peak * 0.9 + self.hover.value * 0.15).min(1.0);
-            draw_liquid_glass_notch(&painter, island, radius, accent, glow, self.master_peak);
-
-            self.draw_game_pill(&painter, island, &snap, accent, dt);
+            draw_acrylic_notch(&painter, island, radius, &pal);
 
             let content = painter.with_clip_rect(island.shrink(1.0));
             let open = smoothstep(self.open.value);
@@ -869,25 +923,25 @@ impl eframe::App for IslandApp {
                 * (1.0 - ring * 2.0).max(0.0);
             if pill_alpha > 0.01 {
                 let active = self.mode == Mode::Collapsed && notch_visible && !self.ghost && pill_alpha > 0.5;
-                self.draw_pill(ui, &content, island, &snap, accent, pill_alpha, water_speaking, time, active);
+                self.draw_pill(ui, &content, island, &snap, &pal, pill_alpha, water_speaking, time, active);
             }
             if hud > 0.01 && open < 0.5 {
-                self.draw_hud(&content, island, &snap, accent, hud * (1.0 - open * 2.0));
+                self.draw_hud(&content, island, &snap, &pal, hud * (1.0 - open * 2.0));
             }
             if welcome > 0.01 {
-                self.draw_welcome(ui, &content, island, &snap, accent);
+                self.draw_welcome(ui, &content, island, &snap, &pal);
             }
             if open > 0.01 {
                 if let Some(panel_bat) = panel_bat.as_ref() {
-                    self.draw_panel(ui, &content, island, &snap, panel_bat, accent);
+                    self.draw_panel(ui, &content, island, &snap, panel_bat, &pal);
                 }
             }
             if ring > 0.01 {
-                self.draw_ringing(ui, &content, island, accent, ring, time);
+                self.draw_ringing(ui, &content, island, &pal, ring, time);
             }
 
-            order_highlight = self.draw_order_pill(ui, &painter, island, current_order.as_ref(), accent, now, time, dt);
-            self.draw_water_bubble(&painter, island);
+            order_highlight = self.draw_order_pill(ui, &painter, island, current_order.as_ref(), &pal, now, time, dt);
+            self.draw_water_bubble(&painter, island, &pal);
         } else {
             self.order_rect = None;
             self.water_rect = None;
@@ -902,8 +956,6 @@ impl eframe::App for IslandApp {
             &self.hover,
             &self.reveal,
             &self.welcome,
-            &self.game,
-            &self.game_width,
             &self.order,
             &self.order_width,
             &self.order_height,
@@ -1006,7 +1058,7 @@ impl IslandApp {
         p: &Painter,
         island: Rect,
         snap: &Snapshot,
-        accent: Color32,
+        pal: &Palette,
         alpha: f32,
         water_speaking: bool,
         time: f32,
@@ -1016,7 +1068,7 @@ impl IslandApp {
         let left = island.left() + 16.0;
         let right = island.right() - 14.0;
 
-        // O pet (ou as barrinhas) no canto esquerdo. No modo jogo ele fica quieto.
+        // O pet (ou as barrinhas) no canto esquerdo. Em jogo ele fica quieto.
         let mut pose = if snap.game.is_some() { pet::Pose::default() } else { pet::gesture(p.ctx().input(|i| i.time)) };
         let mut bars = self.bars;
         if water_speaking && self.settings.pet != Pet::Bars {
@@ -1028,22 +1080,21 @@ impl IslandApp {
                 bars = [0.22 * s1, 0.34 * s2, 0.28 * s1, 0.18 * s2, 0.12];
             }
         }
-        pet::draw(p, self.settings.pet, pos2(left + 13.5, cy), 1.0, &bars, pose, accent, ISLAND, alpha);
+        pet::draw(p, self.settings.pet, pos2(left + 13.5, cy), 1.0, &bars, pose, pal.accent, pal.pet_cutout, alpha);
 
         let clock = chrono::Local::now().format("%H:%M").to_string();
         let mut clock_rect =
-            p.text(pos2(right, cy), Align2::RIGHT_CENTER, clock, FontId::proportional(13.5), fade(TEXT, alpha));
-        // Alarme marcado: sininho e quanto falta, antes do relógio. (O resto
-        // da pílula se ajeita no espaço que sobra à esquerda dele.)
+            p.text(pos2(right, cy), Align2::RIGHT_CENTER, clock, FontId::proportional(13.5), fade(pal.text, alpha));
+        // Alarme marcado: sininho e quanto falta, antes do relógio.
         if let Some(left_time) = self.alarm.remaining(Instant::now()) {
             let text = p.text(
                 pos2(clock_rect.left() - 10.0, cy),
                 Align2::RIGHT_CENTER,
                 alarm::short(left_time),
                 FontId::proportional(12.5),
-                fade(accent, alpha),
+                fade(pal.accent, alpha),
             );
-            draw_bell(p, pos2(text.left() - 10.0, cy), 6.5, 0.0, fade(accent, alpha));
+            draw_bell(p, pos2(text.left() - 10.0, cy), 6.5, 0.0, fade(pal.accent, alpha));
             clock_rect.min.x = text.left() - 18.0;
         }
         // Clima: ícone e temperatura, antes do relógio.
@@ -1053,10 +1104,10 @@ impl IslandApp {
                 Align2::RIGHT_CENTER,
                 format!("{:.0}°", now.temp),
                 FontId::proportional(12.5),
-                fade(TEXT, alpha),
+                fade(pal.text, alpha),
             );
             let icon = pos2(text.left() - 11.0, cy);
-            weather::draw_icon(p, icon, 17.0, now.sky(), now.day, ISLAND, alpha);
+            weather::draw_icon(p, icon, 17.0, now.sky(), now.day, pal.pet_cutout, alpha);
             clock_rect.min.x = icon.x - 10.0;
         }
 
@@ -1072,15 +1123,16 @@ impl IslandApp {
                 Align2::LEFT_CENTER,
                 &notice,
                 12.5,
-                fade(accent, alpha),
+                fade(pal.accent, alpha),
                 clock_rect.left() - 10.0 - x,
             );
         } else if let Some(media) = &snap.media {
             let play_center = pos2(left + 40.0, cy);
-            let (clicked, scale) = icon_button(ui, p, "pill-play", play_center, 11.0, interactive, alpha);
-            p.circle_filled(play_center, 10.5 * scale, fade(Color32::WHITE, alpha * 0.14));
+            let (clicked, scale) = icon_button(ui, p, "pill-play", play_center, 11.0, pal, interactive, alpha);
+            let btn_rect = Rect::from_center_size(play_center, Vec2::splat(21.0 * scale));
+            p.rect_filled(btn_rect, 6.0, fade(pal.accent_soft, alpha));
             let icon = if media.playing { MediaIcon::Pause } else { MediaIcon::Play };
-            draw_media_icon(p, play_center, 4.8 * scale, icon, fade(TEXT, alpha));
+            draw_media_icon(p, play_center, 4.6 * scale, icon, fade(pal.accent, alpha));
             if interactive && ui.rect_contains_pointer(Rect::from_center_size(play_center, Vec2::splat(22.0))) {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
@@ -1090,29 +1142,16 @@ impl IslandApp {
 
             let x = left + 58.0;
             let max_width = clock_rect.left() - 10.0 - x;
-            let color = if media.playing { TEXT } else { TEXT_DIM };
+            let color = if media.playing { pal.text } else { pal.text_dim };
             text_fit(p, pos2(x, cy), Align2::LEFT_CENTER, &media.title, 12.5, fade(color, alpha), max_width);
-        } else if let Some(game) = &snap.game {
-            // Jogando sem música: o nome do jogo (os números estão na pílula ao lado).
-            let x = left + 32.0;
-            text_fit(
-                p,
-                pos2(x, cy),
-                Align2::LEFT_CENTER,
-                &game.name,
-                12.5,
-                fade(TEXT_DIM, alpha),
-                clock_rect.left() - 10.0 - x,
-            );
         } else {
-            // Sem música: mostra o uso do PC (o que foi escolhido no cartão inicial).
+            // Sem música: mostra o uso do PC direto no notch (o que foi escolhido no cartão inicial).
             let usage: Vec<String> = self
                 .pill_stats(&snap.system)
                 .into_iter()
                 .map(|(label, value)| if label == "TEMP" { value } else { format!("{label} {value}") })
                 .collect();
             let usage = usage.join("  ");
-            // Centralizado entre a animação do som e o relógio, com a mesma folga dos dois lados.
             let (start, end) = (left + 27.0 + 12.0, clock_rect.left() - 12.0);
             text_fit(
                 p,
@@ -1120,17 +1159,17 @@ impl IslandApp {
                 Align2::CENTER_CENTER,
                 &usage,
                 12.0,
-                fade(TEXT_DIM, alpha),
+                fade(pal.text_dim, alpha),
                 end - start,
             );
         }
     }
 
     /// Aviso rápido na pílula: volume ou bateria fraca de periférico.
-    fn draw_hud(&self, p: &Painter, island: Rect, snap: &Snapshot, accent: Color32, alpha: f32) {
+    fn draw_hud(&self, p: &Painter, island: Rect, snap: &Snapshot, pal: &Palette, alpha: f32) {
         let cy = island.center().y;
         if let Some(alert) = &self.battery_hud {
-            let status_color = battery::battery_color(alert.percent, false, TEXT);
+            let status_color = battery::battery_color(alert.percent, false, pal.text);
             battery::draw_kind_icon(p, pos2(island.left() + 24.0, cy), 8.2, alert.kind, fade(status_color, alpha));
 
             let pct_rect = p.text(
@@ -1140,24 +1179,24 @@ impl IslandApp {
                 FontId::proportional(13.0),
                 fade(status_color, alpha),
             );
-            battery::draw_mini_battery(p, pos2(pct_rect.left() - 10.0, cy), alert.percent, false, TEXT, alpha);
+            battery::draw_mini_battery(p, pos2(pct_rect.left() - 10.0, cy), alert.percent, false, pal.text, alpha);
 
             let text_x = island.left() + 42.0;
             let max_w = (pct_rect.left() - 24.0 - text_x).max(40.0);
             let sub = if alert.percent <= battery::CRITICAL_THRESHOLD { "Bateria crítica" } else { "Bateria fraca" };
-            text_fit(p, pos2(text_x, cy - 6.5), Align2::LEFT_CENTER, &alert.name, 12.0, fade(TEXT, alpha), max_w);
+            text_fit(p, pos2(text_x, cy - 6.5), Align2::LEFT_CENTER, &alert.name, 12.0, fade(pal.text, alpha), max_w);
             text_fit(p, pos2(text_x, cy + 7.5), Align2::LEFT_CENTER, sub, 10.5, fade(status_color, alpha), max_w);
             return;
         }
 
         let level = if snap.master_muted { 0.0 } else { snap.master };
-        draw_speaker(p, pos2(island.left() + 26.0, cy), 9.0, level, snap.master_muted, fade(TEXT, alpha));
+        draw_speaker(p, pos2(island.left() + 26.0, cy), 9.0, level, snap.master_muted, fade(pal.text, alpha));
 
-        let track = Rect::from_min_max(pos2(island.left() + 50.0, cy - 3.5), pos2(island.right() - 56.0, cy + 3.5));
-        p.rect_filled(track, 4.0, fade(Color32::WHITE, alpha * 0.14));
+        let track = Rect::from_min_max(pos2(island.left() + 50.0, cy - 2.5), pos2(island.right() - 56.0, cy + 2.5));
+        p.rect_filled(track, 2.5, fade(pal.track, alpha));
         if level > 0.0 {
-            let fill = Rect::from_min_size(track.min, vec2((track.width() * level).max(7.0), track.height()));
-            p.rect_filled(fill, 4.0, fade(accent, alpha));
+            let fill = Rect::from_min_size(track.min, vec2((track.width() * level).max(5.0), track.height()));
+            p.rect_filled(fill, 2.5, fade(pal.accent, alpha));
         }
 
         let label = if snap.master_muted { "mudo".to_string() } else { format!("{:.0}%", snap.master * 100.0) };
@@ -1166,7 +1205,7 @@ impl IslandApp {
             Align2::RIGHT_CENTER,
             label,
             FontId::proportional(13.0),
-            fade(TEXT, alpha),
+            fade(pal.text, alpha),
         );
     }
 
@@ -1178,7 +1217,7 @@ impl IslandApp {
         island: Rect,
         snap: &Snapshot,
         panel_bat: &PanelBatteries,
-        accent: Color32,
+        pal: &Palette,
     ) {
         let strip_len = panel_bat.strip.len();
         let interactive = self.mode == Mode::Expanded;
@@ -1193,17 +1232,21 @@ impl IslandApp {
         };
         let open = self.open.value;
 
-        // ---- Cabeçalho: tocando agora ----
+        // ---- Cabeçalho: tocando agora (card Acrylic translúcido) ----
         let a = next_alpha(open);
         let top = island.top() + PADDING - (1.0 - a) * 10.0;
-        let art = Rect::from_min_size(pos2(left, top), Vec2::splat(HEADER_HEIGHT));
-        p.rect_filled(art, 14.0, fade(accent, a * 0.22));
-        p.rect_stroke(art, 14.0, Stroke::new(1.0, fade(accent, a * 0.5)), StrokeKind::Inside);
-        let pose = pet::gesture(ui.input(|i| i.time));
-        pet::draw(p, self.settings.pet, art.center(), 1.65, &self.bars, pose, accent, ISLAND, a);
+        let header_card = Rect::from_min_max(pos2(left, top), pos2(right, top + HEADER_HEIGHT));
+        p.rect_filled(header_card, 8.0, fade(pal.surface_subtle, a));
+        p.rect_stroke(header_card, 8.0, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
 
-        let buttons_left = right - 3.0 * 36.0;
-        let text_x = art.right() + 14.0;
+        let art = Rect::from_min_size(pos2(header_card.left() + 6.0, header_card.top() + 6.0), Vec2::splat(HEADER_HEIGHT - 12.0));
+        p.rect_filled(art, 8.0, fade(pal.accent_soft, a));
+        p.rect_stroke(art, 8.0, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
+        let pose = pet::gesture(ui.input(|i| i.time));
+        pet::draw(p, self.settings.pet, art.center(), 1.35, &self.bars, pose, pal.accent, pal.pet_cutout, a);
+
+        let buttons_left = header_card.right() - 8.0 - 3.0 * 34.0;
+        let text_x = art.right() + 12.0;
         let text_width = buttons_left - 8.0 - text_x;
         let cy = art.center().y;
         match &snap.media {
@@ -1211,27 +1254,27 @@ impl IslandApp {
                 let artist = if media.artist.is_empty() { "Tocando agora" } else { &media.artist };
                 text_fit(
                     p,
-                    pos2(text_x, cy - 10.0),
+                    pos2(text_x, cy - 9.0),
                     Align2::LEFT_CENTER,
                     &media.title,
-                    15.0,
-                    fade(TEXT, a),
+                    14.5,
+                    fade(pal.text, a),
                     text_width,
                 );
-                text_fit(p, pos2(text_x, cy + 10.0), Align2::LEFT_CENTER, artist, 12.5, fade(TEXT_DIM, a), text_width);
+                text_fit(p, pos2(text_x, cy + 9.0), Align2::LEFT_CENTER, artist, 12.0, fade(pal.text_dim, a), text_width);
             }
             None => {
                 let date = chrono::Local::now().format("%d/%m/%Y").to_string();
                 text_fit(
                     p,
-                    pos2(text_x, cy - 10.0),
+                    pos2(text_x, cy - 9.0),
                     Align2::LEFT_CENTER,
                     "Nada tocando",
-                    15.0,
-                    fade(TEXT, a),
+                    14.5,
+                    fade(pal.text, a),
                     text_width,
                 );
-                text_fit(p, pos2(text_x, cy + 10.0), Align2::LEFT_CENTER, &date, 12.5, fade(TEXT_DIM, a), text_width);
+                text_fit(p, pos2(text_x, cy + 9.0), Align2::LEFT_CENTER, &date, 12.0, fade(pal.text_dim, a), text_width);
             }
         }
 
@@ -1244,17 +1287,21 @@ impl IslandApp {
             (MediaIcon::Next, Command::Next),
         ];
         for (i, (icon, cmd)) in icons.into_iter().enumerate() {
-            let center = pos2(buttons_left + 18.0 + i as f32 * 36.0, cy);
+            let center = pos2(buttons_left + 17.0 + i as f32 * 34.0, cy);
+            if i == 1 {
+                p.rect_filled(Rect::from_center_size(center, Vec2::splat(28.0)), 6.0, fade(pal.accent_soft, media_alpha));
+            }
             let (clicked, scale) =
-                icon_button(ui, p, ("media", i), center, 16.0, interactive && has_media, media_alpha);
-            draw_media_icon(p, center, 7.5 * scale, icon, fade(TEXT, media_alpha));
+                icon_button(ui, p, ("media", i), center, 15.0, pal, interactive && has_media, media_alpha);
+            let icon_color = if i == 1 { pal.accent } else { pal.text_dim };
+            draw_media_icon(p, center, 7.0 * scale, icon, fade(icon_color, media_alpha));
             if clicked {
                 self.backend.send(cmd);
             }
         }
 
         let line_y = island.top() + PADDING + HEADER_HEIGHT + 7.0;
-        p.line_segment([pos2(left, line_y), pos2(right, line_y)], Stroke::new(1.0, fade(Color32::WHITE, a * 0.08)));
+        p.line_segment([pos2(left, line_y), pos2(right, line_y)], Stroke::new(1.0, fade(pal.border, a)));
 
         // ---- Meio do painel: páginas que deslizam (Som | Alarme) ----
         let page_top = line_y + 7.0;
@@ -1312,9 +1359,9 @@ impl IslandApp {
                     if line == 0 {
                         let icon = pos2(left + 14.0, cy);
                         if is_output {
-                            draw_speaker(p, icon, 8.5, 0.66, false, fade(TEXT_DIM, a));
+                            draw_speaker(p, icon, 8.5, 0.66, false, fade(pal.text_dim, a));
                         } else {
-                            draw_mic(p, icon, 8.0, fade(TEXT_DIM, a));
+                            draw_mic(p, icon, 8.0, fade(pal.text_dim, a));
                         }
                     }
                     for (column, device) in chunk.iter().enumerate() {
@@ -1331,7 +1378,7 @@ impl IslandApp {
                             &names[index],
                             badge,
                             current,
-                            accent,
+                            pal,
                             a,
                             interactive,
                         );
@@ -1359,21 +1406,23 @@ impl IslandApp {
                     .translate(vec2(0.0, (1.0 - a) * 12.0));
                 y += ROW_HEIGHT;
                 let cy = rect.center().y;
-                let color = if is_master { accent } else { name_color(&label) };
-                let dim = if muted { 0.4 } else { 1.0 };
+                let dim = if muted { 0.45 } else { 1.0 };
 
                 // Ícone (clique = mudo).
                 let icon_center = pos2(left + 14.0, cy);
-                let (clicked, scale) = icon_button(ui, p, ("mute", &key), icon_center, 15.0, interactive, a);
+                let (clicked, scale) = icon_button(ui, p, ("mute", &key), icon_center, 15.0, pal, interactive, a);
                 if is_master {
-                    draw_speaker(p, icon_center, 8.5 * scale, volume, muted, fade(TEXT, a * dim));
+                    let icon_col = if muted { pal.text_dim } else { pal.accent };
+                    draw_speaker(p, icon_center, 8.5 * scale, volume, muted, fade(icon_col, a * dim));
                 } else {
-                    p.circle_filled(icon_center, 11.0 * scale, fade(color, a * dim * 0.9));
+                    let badge = Rect::from_center_size(icon_center, Vec2::splat(20.0 * scale));
+                    p.rect_filled(badge, 5.0, fade(pal.surface_subtle, a * dim));
+                    p.rect_stroke(badge, 5.0, Stroke::new(1.0, fade(pal.border, a * dim)), StrokeKind::Inside);
                     let initial = label.chars().next().unwrap_or('?').to_uppercase().to_string();
-                    p.text(icon_center, Align2::CENTER_CENTER, initial, FontId::proportional(12.0), fade(ISLAND, a));
+                    p.text(icon_center, Align2::CENTER_CENTER, initial, FontId::proportional(11.5), fade(pal.text, a * dim));
                     if muted {
-                        let d = vec2(9.0, 9.0) * scale;
-                        p.line_segment([icon_center - d, icon_center + d], Stroke::new(2.0, fade(TEXT, a)));
+                        let d = vec2(8.0, 8.0) * scale;
+                        p.line_segment([icon_center - d, icon_center + d], Stroke::new(1.8, fade(pal.text_dim, a)));
                     }
                 }
                 if clicked {
@@ -1384,15 +1433,16 @@ impl IslandApp {
                     });
                 }
 
-                text_fit(p, pos2(left + 38.0, cy), Align2::LEFT_CENTER, &label, 13.0, fade(TEXT, a * dim), 92.0);
+                let label_col = if muted { pal.text_dim } else { pal.text };
+                text_fit(p, pos2(left + 38.0, cy), Align2::LEFT_CENTER, &label, 13.0, fade(label_col, a * dim), 92.0);
 
-                // Slider.
+                // Slider WinUI 3.
                 let shown = match &self.dragging {
                     Some((k, v)) if *k == key => *v,
                     _ => volume,
                 };
                 let slider_rect = Rect::from_min_max(pos2(left + 138.0, rect.top()), pos2(right - 46.0, rect.bottom()));
-                let result = slider(ui, p, &key, slider_rect, shown, peak, color, a * dim, interactive);
+                let result = slider(ui, p, &key, slider_rect, shown, peak, pal, a * dim, interactive);
                 if let Some(value) = result.changed {
                     self.backend.send(if is_master {
                         Command::SetMaster(value)
@@ -1410,7 +1460,7 @@ impl IslandApp {
                     Align2::RIGHT_CENTER,
                     format!("{:.0}%", shown * 100.0),
                     FontId::proportional(12.5),
-                    fade(TEXT_DIM, a),
+                    fade(pal.text_dim, a),
                 );
             }
             if !still_dragging {
@@ -1424,7 +1474,7 @@ impl IslandApp {
             let p = &p.with_clip_rect(clip);
             let a = smoothstep(open * 1.9 - 0.25 - 0.09);
             let interactive = interactive && still && self.page.target == 1.0;
-            self.draw_alarm_page(ui, p, left + alarm_dx, right + alarm_dx, page_top, accent, a, interactive);
+            self.draw_alarm_page(ui, p, left + alarm_dx, right + alarm_dx, page_top, pal, a, interactive);
         }
 
         // ---- Página Clima ----
@@ -1433,52 +1483,61 @@ impl IslandApp {
             let p = &p.with_clip_rect(clip);
             let a = smoothstep(open * 1.9 - 0.25 - 0.09);
             let interactive = interactive && still && self.page.target == 2.0;
-            draw_weather_page(ui, p, left + weather_dx, right + weather_dx, page_top, accent, a, interactive);
+            draw_weather_page(ui, p, left + weather_dx, right + weather_dx, page_top, pal, a, interactive);
         }
         let mut y = middle_bottom;
 
         // ---- Periféricos sem fio (mouse, teclado, controle...) ----
         if !panel_bat.strip.is_empty() {
             let a = next_alpha(open);
-            self.draw_battery_strip(ui, p, left, right, y + 4.0 + (1.0 - a) * 12.0, &panel_bat.strip, a, interactive);
+            self.draw_battery_strip(ui, p, left, right, y + 4.0 + (1.0 - a) * 12.0, &panel_bat.strip, pal, a, interactive);
             y += strip_height(strip_len);
         }
 
         // ---- Monitor do sistema ----
         let a = next_alpha(open);
-        self.draw_stats(p, pos2(left, y + 6.0 + (1.0 - a) * 12.0), right - left, &snap.system, a);
-
-        // ---- Permissão de FPS (só quando falta) ----
-        if snap.fps_access != FpsAccess::Granted {
-            let a = next_alpha(open);
-            let row = Rect::from_min_size(pos2(left, y + STATS_HEIGHT), vec2(right - left, FPS_ROW_HEIGHT));
-            self.draw_fps_row(ui, p, row, snap.fps_access, accent, a, interactive);
-        }
+        self.draw_stats(p, pos2(left, y + 6.0 + (1.0 - a) * 12.0), right - left, &snap.system, pal, a);
 
         // ---- Rodapé ----
         let a = next_alpha(open);
         let footer_y = island.bottom() - FOOTER_HEIGHT / 2.0 - 3.0;
         let mut clock = chrono::Local::now().format("%H:%M").to_string();
         if let Some(build) = updater::BUILD {
-            clock += &format!("  ·  versão {build}");
+            clock += &format!("  ·  v{build}");
         }
-        p.text(pos2(left, footer_y), Align2::LEFT_CENTER, clock, FontId::proportional(12.0), fade(TEXT_DIM, a));
+        p.text(pos2(left, footer_y), Align2::LEFT_CENTER, clock, FontId::proportional(12.0), fade(pal.text_dim, a));
 
-        // Bolinhas das páginas (clique leva direto à página).
-        for (index, page) in [0.0f32, 1.0, 2.0].into_iter().enumerate() {
-            let center = pos2(island.center().x - 16.0 + index as f32 * 16.0, footer_y);
-            let closeness = 1.0 - (self.page.value - page).abs().min(1.0);
-            let color = fade(Color32::WHITE, 0.25).lerp_to_gamma(accent, closeness);
-            p.circle_filled(center, 3.0 + closeness, fade(color, a));
-            if interactive {
-                let target = Rect::from_center_size(center, vec2(16.0, 22.0));
-                let resp = ui.interact(target, ui.scope_id().with(("page", index)), Sense::click());
-                if resp.clicked() {
-                    self.page.target = page;
-                }
-                if resp.hovered() {
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                }
+        // Abas textuais do rodapé (Som · Alarme · Clima).
+        let tabs = [("Som", 44.0f32), ("Alarme", 56.0), ("Clima", 48.0)];
+        let tab_gap = 4.0;
+        let total_tabs_w: f32 = tabs.iter().map(|(_, w)| *w).sum::<f32>() + tab_gap * (tabs.len() - 1) as f32;
+        let mut tab_x = island.center().x - total_tabs_w / 2.0;
+        let current_tab = self.page.target.round() as usize;
+        for (index, (label, width)) in tabs.into_iter().enumerate() {
+            let rect = Rect::from_min_size(pos2(tab_x, footer_y - 11.0), vec2(width, 22.0));
+            tab_x += width + tab_gap;
+            let active = current_tab == index;
+            let resp = if interactive {
+                Some(ui.interact(rect, ui.scope_id().with(("page", index)), Sense::click()))
+            } else {
+                None
+            };
+            let hovered = resp.as_ref().is_some_and(|r| r.hovered());
+            if active {
+                p.rect_filled(rect, 5.0, fade(pal.surface_hover, a));
+                p.rect_stroke(rect, 5.0, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
+                let pill = Rect::from_center_size(pos2(rect.center().x, rect.bottom() - 1.5), vec2(14.0, 2.0));
+                p.rect_filled(pill, 1.0, fade(pal.accent, a));
+            } else if hovered {
+                p.rect_filled(rect, 5.0, fade(pal.surface_subtle, a));
+            }
+            let text_col = if active || hovered { pal.text } else { pal.text_dim };
+            p.text(rect.center(), Align2::CENTER_CENTER, label, FontId::proportional(11.5), fade(text_col, a));
+            if hovered {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if resp.is_some_and(|r| r.clicked()) {
+                self.page.target = index as f32;
             }
         }
 
@@ -1486,7 +1545,7 @@ impl IslandApp {
         let quit_resp =
             if interactive { Some(ui.interact(quit, ui.scope_id().with("quit"), Sense::click())) } else { None };
         let quit_hover = quit_resp.as_ref().is_some_and(|r| r.hovered());
-        let quit_color = if quit_hover { Color32::from_rgb(255, 105, 97) } else { TEXT_DIM };
+        let quit_color = if quit_hover { Color32::from_rgb(255, 105, 97) } else { pal.text_dim };
         p.text(pos2(right, footer_y), Align2::RIGHT_CENTER, "Sair", FontId::proportional(12.0), fade(quit_color, a));
         if quit_resp.is_some_and(|r| r.clicked()) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1554,7 +1613,7 @@ impl IslandApp {
         left: f32,
         right: f32,
         top: f32,
-        accent: Color32,
+        pal: &Palette,
         a: f32,
         interactive: bool,
     ) {
@@ -1567,7 +1626,7 @@ impl IslandApp {
                 Align2::CENTER_CENTER,
                 alarm::countdown(left_time),
                 FontId::proportional(38.0),
-                fade(TEXT, a),
+                fade(pal.text, a),
             );
             let at = self.alarm.due_clock().unwrap_or_default();
             p.text(
@@ -1575,15 +1634,15 @@ impl IslandApp {
                 Align2::CENTER_CENTER,
                 format!("Toca às {at}"),
                 FontId::proportional(13.0),
-                fade(TEXT_DIM, a),
+                fade(pal.text_dim, a),
             );
             let row = top + 138.0;
             let more = Rect::from_center_size(pos2(cx - 62.0, row), vec2(112.0, 30.0));
             let cancel = Rect::from_center_size(pos2(cx + 62.0, row), vec2(112.0, 30.0));
-            if text_button(ui, p, "alarm-more", more, "+5 min", false, accent, a, interactive) {
+            if text_button(ui, p, "alarm-more", more, "+5 min", false, pal, a, interactive) {
                 self.alarm.add(5);
             }
-            if text_button(ui, p, "alarm-cancel", cancel, "Cancelar", false, accent, a, interactive) {
+            if text_button(ui, p, "alarm-cancel", cancel, "Cancelar", false, pal, a, interactive) {
                 self.alarm.cancel();
             }
             return;
@@ -1636,13 +1695,13 @@ impl IslandApp {
 
             let typing = self.editing.as_ref().filter(|(f, _)| *f == field).map(|(_, typed)| typed.clone());
             let (text, color) = match &typing {
-                Some(typed) if !typed.is_empty() => (typed.clone(), TEXT),
-                Some(_) => (format!("{value:02}"), TEXT_DIM),
-                None => (format!("{value:02}"), TEXT),
+                Some(typed) if !typed.is_empty() => (typed.clone(), pal.text),
+                Some(_) => (format!("{value:02}"), pal.text_dim),
+                None => (format!("{value:02}"), pal.text),
             };
             if typing.is_some() {
-                p.rect_filled(rect, 12.0, fade(accent, a * 0.12));
-                p.rect_stroke(rect, 12.0, Stroke::new(1.5, fade(accent, a * 0.8)), StrokeKind::Inside);
+                p.rect_filled(rect, 8.0, fade(pal.accent_soft, a));
+                p.rect_stroke(rect, 8.0, Stroke::new(1.5, fade(pal.accent, a * 0.85)), StrokeKind::Inside);
             }
             let shown =
                 p.text(pos2(x, digits_y), Align2::CENTER_CENTER, text, FontId::proportional(36.0), fade(color, a));
@@ -1651,7 +1710,7 @@ impl IslandApp {
                 let caret_x = shown.right() + 2.0;
                 p.line_segment(
                     [pos2(caret_x, digits_y - 14.0), pos2(caret_x, digits_y + 14.0)],
-                    Stroke::new(2.0, fade(accent, a)),
+                    Stroke::new(2.0, fade(pal.accent, a)),
                 );
             }
             // "h" / "min" do lado de fora da caixa de digitação (senão a borda passa por cima).
@@ -1660,13 +1719,13 @@ impl IslandApp {
                 Align2::LEFT_CENTER,
                 unit,
                 FontId::proportional(13.0),
-                fade(TEXT_DIM, a),
+                fade(pal.text_dim, a),
             );
             for (row, direction) in [(-1.0f32, 1), (1.0, -1)] {
                 let center = pos2(x, digits_y + row * 34.0);
                 let (clicked, scale) =
-                    icon_button(ui, p, ("alarm-step", column, direction), center, 13.0, interactive, a);
-                draw_chevron(p, center, 5.5 * scale, row < 0.0, fade(TEXT_DIM, a));
+                    icon_button(ui, p, ("alarm-step", column, direction), center, 13.0, pal, interactive, a);
+                draw_chevron(p, center, 5.5 * scale, row < 0.0, fade(pal.text_dim, a));
                 if clicked {
                     self.end_editing(true);
                     self.alarm.change(direction * step);
@@ -1678,7 +1737,7 @@ impl IslandApp {
             Align2::CENTER_CENTER,
             ":",
             FontId::proportional(30.0),
-            fade(TEXT_DIM, a),
+            fade(pal.text_dim, a),
         );
 
         // Atalhos: somam ao tempo escolhido.
@@ -1687,7 +1746,7 @@ impl IslandApp {
         let width = (right - left - gap * 3.0) / 4.0;
         for (i, (label, minutes)) in presets.into_iter().enumerate() {
             let rect = Rect::from_min_size(pos2(left + i as f32 * (width + gap), top + 100.0), vec2(width, 26.0));
-            if text_button(ui, p, ("alarm-preset", i), rect, label, false, accent, a, interactive) {
+            if text_button(ui, p, ("alarm-preset", i), rect, label, false, pal, a, interactive) {
                 self.alarm.change(minutes);
             }
         }
@@ -1695,7 +1754,7 @@ impl IslandApp {
         let ready = self.alarm.chosen > 0;
         let start = Rect::from_center_size(pos2(cx, top + 154.0), vec2(150.0, 30.0));
         let a_start = if ready { a } else { a * 0.4 };
-        if text_button(ui, p, "alarm-start", start, "Iniciar", true, accent, a_start, interactive && ready) {
+        if text_button(ui, p, "alarm-start", start, "Iniciar", true, pal, a_start, interactive && ready) {
             self.alarm.start();
         }
     }
@@ -1771,17 +1830,17 @@ impl IslandApp {
     }
 
     /// Cartão do alarme tocando: sininho | "Alarme" | Soneca, Parar.
-    fn draw_ringing(&mut self, ui: &mut Ui, p: &Painter, island: Rect, accent: Color32, alpha: f32, time: f32) {
+    fn draw_ringing(&mut self, ui: &mut Ui, p: &Painter, island: Rect, pal: &Palette, alpha: f32, time: f32) {
         let interactive = self.mode == Mode::Ringing;
         let cy = island.center().y;
         let left = island.left() + 18.0;
         let right = island.right() - 16.0;
 
         let swing = if self.alarm.sounding() { (time * 22.0).sin() * 0.32 } else { 0.0 };
-        draw_bell(p, pos2(left + 14.0, cy), 13.0, swing, fade(accent, alpha));
+        draw_bell(p, pos2(left + 14.0, cy), 13.0, swing, fade(pal.accent, alpha));
 
         let text_x = left + 40.0;
-        p.text(pos2(text_x, cy - 9.0), Align2::LEFT_CENTER, "Alarme", FontId::proportional(15.0), fade(TEXT, alpha));
+        p.text(pos2(text_x, cy - 9.0), Align2::LEFT_CENTER, "Alarme", FontId::proportional(15.0), fade(pal.text, alpha));
         let subtitle = match self.alarm.rang_clock() {
             Some(at) => format!("Marcado para {at}"),
             None => "Deu a hora".to_string(),
@@ -1791,17 +1850,17 @@ impl IslandApp {
             Align2::LEFT_CENTER,
             subtitle,
             FontId::proportional(12.0),
-            fade(TEXT_DIM, alpha),
+            fade(pal.text_dim, alpha),
         );
 
         let stop = Rect::from_min_max(pos2(right - 76.0, cy - 15.0), pos2(right, cy + 15.0));
         let snooze = Rect::from_min_max(pos2(stop.left() - 8.0 - 92.0, cy - 15.0), pos2(stop.left() - 8.0, cy + 15.0));
         let snooze_label = format!("Soneca {} min", alarm::SNOOZE_MINUTES);
-        if text_button(ui, p, "ring-snooze", snooze, &snooze_label, false, accent, alpha, interactive) {
+        if text_button(ui, p, "ring-snooze", snooze, &snooze_label, false, pal, alpha, interactive) {
             self.alarm.snooze();
             self.mode = Mode::Collapsed;
         }
-        if text_button(ui, p, "ring-stop", stop, "Parar", true, accent, alpha, interactive) {
+        if text_button(ui, p, "ring-stop", stop, "Parar", true, pal, alpha, interactive) {
             self.alarm.stop();
             self.mode = Mode::Collapsed;
         }
@@ -1818,7 +1877,7 @@ impl IslandApp {
         label: &str,
         battery: Option<&Peripheral>,
         current: bool,
-        accent: Color32,
+        pal: &Palette,
         a: f32,
         interactive: bool,
     ) -> bool {
@@ -1833,19 +1892,27 @@ impl IslandApp {
             }
         });
         let hover = ui.ctx().animate_bool_with_time(id, resp.as_ref().is_some_and(|r| r.hovered()), 0.12);
-        let radius = chip.height() / 2.0;
+        let radius = 6.0;
         if current {
-            p.rect_filled(chip, radius, fade(accent, a * (0.26 + 0.08 * hover)));
-            p.rect_stroke(chip, radius, Stroke::new(1.0, fade(accent, a * 0.7)), StrokeKind::Inside);
+            p.rect_filled(chip, radius, fade(pal.accent, a * (0.16 + 0.06 * hover)));
+            p.rect_stroke(chip, radius, Stroke::new(1.0, fade(pal.accent, a * 0.85)), StrokeKind::Inside);
         } else {
-            p.rect_filled(chip, radius, fade(Color32::WHITE, a * (0.06 + 0.08 * hover)));
+            let bg = pal.surface_subtle.lerp_to_gamma(pal.surface_hover, hover);
+            p.rect_filled(chip, radius, fade(bg, a));
+            p.rect_stroke(chip, radius, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
         }
-        let mut text_x = chip.left() + 11.0;
+        let mut text_x = chip.left() + 10.0;
         if current {
-            p.circle_filled(pos2(chip.left() + 11.0, chip.center().y), 3.0, fade(brighten(accent), a));
-            text_x += 8.0;
+            p.circle_filled(pos2(chip.left() + 10.0, chip.center().y), 2.8, fade(pal.accent, a));
+            text_x += 7.0;
         }
-        let color = if current || hover > 0.5 { TEXT } else { TEXT_DIM };
+        let color = if current {
+            pal.accent
+        } else if hover > 0.5 {
+            pal.text
+        } else {
+            pal.text_dim
+        };
         let cy = chip.center().y;
         let mut right_limit = chip.right() - 8.0;
         if let Some(bat) = battery {
@@ -1878,6 +1945,7 @@ impl IslandApp {
         right: f32,
         top_y: f32,
         strip: &[Peripheral],
+        pal: &Palette,
         a: f32,
         interactive: bool,
     ) {
@@ -1906,23 +1974,24 @@ impl IslandApp {
                 });
                 let hover = ui.ctx().animate_bool_with_time(id, resp.as_ref().is_some_and(|r| r.hovered()), 0.12);
                 let low = !item.charging && item.percent <= battery::LOW_THRESHOLD;
-                let bat_col = battery::battery_color(item.percent, item.charging, TEXT);
+                let bat_col = battery::battery_color(item.percent, item.charging, pal.text);
 
                 if low {
-                    p.rect_filled(chip, 10.0, fade(bat_col, a * (0.12 + 0.05 * hover)));
-                    p.rect_stroke(chip, 10.0, Stroke::new(1.0, fade(bat_col, a * 0.38)), StrokeKind::Inside);
+                    p.rect_filled(chip, 6.0, fade(bat_col, a * (0.12 + 0.05 * hover)));
+                    p.rect_stroke(chip, 6.0, Stroke::new(1.0, fade(bat_col, a * 0.45)), StrokeKind::Inside);
                 } else {
-                    p.rect_filled(chip, 10.0, fade(Color32::WHITE, a * (0.055 + 0.045 * hover)));
-                    p.rect_stroke(chip, 10.0, Stroke::new(1.0, fade(Color32::WHITE, a * 0.07)), StrokeKind::Inside);
+                    let bg = pal.surface_subtle.lerp_to_gamma(pal.surface_hover, hover);
+                    p.rect_filled(chip, 6.0, fade(bg, a));
+                    p.rect_stroke(chip, 6.0, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
                 }
 
                 let cy = chip.center().y;
                 let icon_col = if low {
                     bat_col
                 } else if hover > 0.5 {
-                    TEXT
+                    pal.text
                 } else {
-                    TEXT_DIM
+                    pal.text_dim
                 };
                 battery::draw_kind_icon(p, pos2(chip.left() + 14.0, cy), 6.6, item.kind, fade(icon_col, a));
 
@@ -1938,122 +2007,16 @@ impl IslandApp {
                     pos2(pct_rect.left() - 8.5, cy),
                     item.percent,
                     item.charging,
-                    TEXT_DIM.lerp_to_gamma(TEXT, 0.5),
+                    pal.text_dim.lerp_to_gamma(pal.text, 0.5),
                     a,
                 );
 
                 let text_x = chip.left() + 26.0;
                 let max_w = (pct_rect.left() - 18.0 - text_x).max(18.0);
                 let short = battery::short_peripheral_name(&item.name, item.kind);
-                let label_col = if low || hover > 0.5 { TEXT } else { TEXT_DIM.lerp_to_gamma(TEXT, 0.35) };
+                let label_col = if low || hover > 0.5 { pal.text } else { pal.text_dim.lerp_to_gamma(pal.text, 0.35) };
                 text_fit(p, pos2(text_x, cy), Align2::LEFT_CENTER, &short, 11.2, fade(label_col, a), max_w);
             }
-        }
-    }
-
-    /// Modo jogo: uma pílula pequena que "brota" do lado direito da ilha com
-    /// FPS, CPU, GPU e RAM.
-    fn draw_game_pill(&mut self, painter: &Painter, island: Rect, snap: &Snapshot, accent: Color32, dt: f32) {
-        if snap.game.is_some() {
-            self.last_game = snap.game.clone();
-        }
-        // Com o painel aberto a pílula some, para não disputar espaço.
-        let visible = snap.game.is_some() && matches!(self.mode, Mode::Collapsed | Mode::Hud);
-        self.game.target = if visible { 1.0 } else { 0.0 };
-        self.game.update(dt);
-        let grow = self.game.value;
-        if grow <= 0.01 {
-            // Escondida, a largura não é mais atualizada: não pode ficar com
-            // uma animação pela metade (a ilha nunca voltaria a descansar).
-            self.game_width.finish();
-            return;
-        }
-        let Some(game) = &self.last_game else { return };
-
-        // Monta os trechos: (rótulo, valor, valor largo típico, cor do valor).
-        let mut parts: Vec<(&str, String, &str, Color32)> = Vec::new();
-        if let Some(fps) = game.fps {
-            parts.push(("FPS", format!("{fps:.0}"), "000", fps_color(fps)));
-        }
-        for (label, value) in self.pill_stats(&snap.system) {
-            parts.push((label, value, if label == "TEMP" { "00°C" } else { "00%" }, TEXT));
-        }
-
-        if parts.is_empty() {
-            self.game_width.finish();
-            return;
-        }
-
-        let label_font = FontId::proportional(10.0);
-        let value_font = FontId::proportional(12.5);
-        // Cada valor ganha pelo menos o espaço de um valor largo típico
-        // ("00%"). Assim a pílula não muda de largura (nem precisa ser
-        // reanimada) a cada número novo; só em casos raros, como 100%.
-        let mut galleys: Vec<_> = parts
-            .iter()
-            .map(|(label, value, widest, color)| {
-                let label = painter.layout_no_wrap(label.to_string(), label_font.clone(), TEXT_DIM);
-                let value = painter.layout_no_wrap(value.clone(), value_font.clone(), *color);
-                let widest = painter.layout_no_wrap(widest.to_string(), value_font.clone(), *color);
-                let space = value.size().x.max(widest.size().x);
-                (label, value, space)
-            })
-            .collect();
-        // Espaço até a beirada direita da janela. Em monitores normais cabe com
-        // folga; nos muito estreitos (ou com zoom alto) aperta o respiro antes
-        // de tirar itens do fim, para nunca cortar a pílula no meio.
-        let room = (painter.clip_rect().width() / 2.0 - self.width.target / 2.0 - GAME_PILL_GAP - 14.0).max(80.0);
-        let pill_width = |items: &[(std::sync::Arc<egui::Galley>, std::sync::Arc<egui::Galley>, f32)],
-                          pad: f32,
-                          inner: f32,
-                          gap: f32| {
-            let content: f32 = items.iter().map(|(label, _, space)| label.size().x + inner + space).sum::<f32>()
-                + gap * items.len().saturating_sub(1) as f32;
-            ((content + 2.0 * pad) / 8.0).ceil() * 8.0
-        };
-        let (mut padding, mut inner_gap, mut part_gap) = (14.0, 4.0, 12.0);
-        let mut target_width = pill_width(&galleys, padding, inner_gap, part_gap);
-        if target_width > room {
-            (padding, inner_gap, part_gap) = (10.0, 3.0, 7.0);
-            target_width = pill_width(&galleys, padding, inner_gap, part_gap);
-            while target_width > room && galleys.len() > 1 {
-                galleys.pop();
-                target_width = pill_width(&galleys, padding, inner_gap, part_gap);
-            }
-        }
-        self.game_width.target = target_width;
-        self.game_width.update(dt);
-
-        let left = island.right() + GAME_PILL_GAP * grow.min(1.0);
-        let max_w = (painter.clip_rect().right() - left - 10.0).max(0.0);
-        let size = vec2((self.game_width.value * grow.min(1.15)).min(max_w), GAME_PILL_HEIGHT * grow.clamp(0.0, 1.0));
-        let center_y = island.top() + PILL_HEIGHT / 2.0;
-        let rect = Rect::from_min_size(pos2(left, center_y - size.y / 2.0), size);
-        let radius = size.y / 2.0;
-        let alpha = smoothstep((grow - 0.55) / 0.45);
-
-        painter.add(
-            Shadow {
-                offset: [0, 4],
-                blur: 14,
-                spread: 0,
-                color: Color32::from_black_alpha((90.0 * grow.min(1.0)) as u8),
-            }
-            .as_shape(rect, radius),
-        );
-        painter.rect_filled(rect, radius, GLASS_BG);
-        painter.rect_stroke(rect, radius, Stroke::new(1.0, fade(accent, 0.22)), StrokeKind::Inside);
-
-        let clipped = painter.with_clip_rect(rect.shrink(1.0));
-        let mut x = rect.left() + padding;
-        for (label, value, space) in galleys {
-            let label_pos = pos2(x, center_y - label.size().y / 2.0 + 0.5);
-            x += label.size().x + inner_gap;
-            let value_pos = pos2(x, center_y - value.size().y / 2.0);
-            x += space + part_gap;
-            clipped.galley_with_override_text_color(label_pos, label, fade(TEXT_DIM, alpha));
-            let color = value.job.sections.first().map_or(TEXT, |s| s.format.color);
-            clipped.galley_with_override_text_color(value_pos, value, fade(color, alpha));
         }
     }
 
@@ -2068,7 +2031,7 @@ impl IslandApp {
         painter: &Painter,
         island: Rect,
         current: Option<&Order>,
-        accent: Color32,
+        pal: &Palette,
         now: Instant,
         time: f32,
         dt: f32,
@@ -2076,7 +2039,7 @@ impl IslandApp {
         let win_width = painter.clip_rect().width();
         // Espaço até a beirada esquerda da janela (pela largura final da ilha,
         // para não ficar trocando no meio da animação).
-        let room = win_width / 2.0 - self.width.target / 2.0 - GAME_PILL_GAP - 14.0;
+        let room = win_width / 2.0 - self.width.target / 2.0 - ORDER_PILL_GAP - 14.0;
         // Continua visível mesmo com o painel central aberto (desde que caiba na tela).
         let visible = current.is_some()
             && matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Expanded | Mode::Order)
@@ -2105,17 +2068,17 @@ impl IslandApp {
         // A novidade aparece na cor de destaque da ilha por alguns segundos.
         let highlight = if visible { order.highlight(now) } else { 0.0 };
         let stage_color =
-            if order.is_login() { LATE.lerp_to_gamma(TEXT, 0.25) } else { TEXT.lerp_to_gamma(accent, highlight) };
+            if order.is_login() { LATE.lerp_to_gamma(pal.text, 0.25) } else { pal.text.lerp_to_gamma(pal.accent, highlight) };
 
         // Trechos depois do logo: (texto, tamanho, cor, é o balão de mensagens).
         let stage = (order.stage.text().to_string(), 12.5, stage_color, false);
         let eta = (!order.eta.is_empty() && order.stage < Stage::Arrived).then(|| {
-            let color = if eta_passed(&order.eta) { LATE } else { TEXT_DIM };
+            let color = if eta_passed(&order.eta) { LATE } else { pal.text_dim };
             (order.eta.replace('-', "–"), 12.0, color, false)
         });
         let code = (order.stage.on_the_way() && !order.code.is_empty())
-            .then(|| (format!("código {}", order.code), 12.0, TEXT_DIM.lerp_to_gamma(TEXT, 0.5), false));
-        let chat_color = if order.new_chat && highlight > 0.0 { accent } else { TEXT_DIM };
+            .then(|| (format!("código {}", order.code), 12.0, pal.text_dim.lerp_to_gamma(pal.text, 0.5), false));
+        let chat_color = if order.new_chat && highlight > 0.0 { pal.accent } else { pal.text_dim };
         let chat = (order.chats > 0).then(|| (order.chats.to_string(), 11.5, chat_color, true));
         let logo = ifood_logo_width(painter, 1.0);
         let (padding, gap, bubble) = (9.0, 10.0, 18.0);
@@ -2148,7 +2111,7 @@ impl IslandApp {
             self.order_height.target = order_panel_height(Some(&order));
         } else {
             self.order_width.target = pill_w;
-            self.order_height.target = GAME_PILL_HEIGHT;
+            self.order_height.target = ORDER_PILL_HEIGHT;
         }
         self.order_width.update(dt);
         self.order_height.update(dt);
@@ -2158,34 +2121,34 @@ impl IslandApp {
             (self.order_width.value * grow.min(1.15)).max(8.0),
             (self.order_height.value * grow.clamp(0.0, 1.0)).max(8.0),
         );
-        let right = island.left() - GAME_PILL_GAP * grow.min(1.0);
+        let right = island.left() - ORDER_PILL_GAP * grow.min(1.0);
         let left = (right - size.x).max(12.0);
-        let pill_top = island.top() + (PILL_HEIGHT - GAME_PILL_HEIGHT) / 2.0;
+        let pill_top = island.top() + (PILL_HEIGHT - ORDER_PILL_HEIGHT) / 2.0;
         let top = pill_top + (island.top() + 6.0 * open - pill_top) * open;
         let rect = Rect::from_min_size(pos2(left, top), size);
         if visible {
             self.order_rect = Some(rect);
         }
-        let radius = (size.y / 2.0).min(26.0);
+        let radius = 10.0 + 4.0 * open;
         let pill_alpha = smoothstep((grow - 0.55) / 0.45) * (1.0 - open * 2.0).clamp(0.0, 1.0);
 
-        // O mesmo visual Liquid Glass do notch: fundo translúcido, borda sutil e sombra.
+        // Mesmo visual Acrylic Glass Windows 11 do notch.
         painter.add(
             Shadow {
                 offset: [0, (4.0 + 2.0 * open).round() as i8],
                 blur: (14.0 + 4.0 * open).round() as u8,
                 spread: 0,
-                color: Color32::from_black_alpha(((90.0 + 20.0 * open) * grow.min(1.0)) as u8),
+                color: Color32::from_black_alpha((pal.shadow_alpha as f32 * grow.min(1.0)) as u8),
             }
             .as_shape(rect, radius),
         );
-        let fill = if self.order_hovered && self.mode != Mode::Order { GLASS_HOVER } else { GLASS_BG };
+        let fill = if self.order_hovered && self.mode != Mode::Order { pal.surface_card } else { pal.notch_bg };
         painter.rect_filled(rect, radius, fill);
-        painter.rect_stroke(rect, radius, Stroke::new(1.0, fade(accent, 0.22)), StrokeKind::Inside);
+        painter.rect_stroke(rect, radius, Stroke::new(1.0, pal.border_strong), StrokeKind::Inside);
 
         let p = painter.with_clip_rect(rect.shrink(1.0));
         if pill_alpha > 0.01 {
-            let center_y = rect.top() + GAME_PILL_HEIGHT / 2.0;
+            let center_y = rect.top() + ORDER_PILL_HEIGHT / 2.0;
             let mut x = rect.left() + padding;
             draw_ifood_logo(&p, pos2(x, center_y), 1.0, pill_alpha);
             x += logo + gap;
@@ -2200,20 +2163,20 @@ impl IslandApp {
             }
         }
         if open > 0.01 {
-            self.draw_order_panel(ui, &p, rect, accent, open, now, time);
+            self.draw_order_panel(ui, &p, rect, pal, open, now, time);
         }
         highlight > 0.0
     }
 
     /// Balão de mensagem saindo do pet a cada 1 h para lembrar de beber água.
-    fn draw_water_bubble(&mut self, painter: &Painter, island: Rect) {
+    fn draw_water_bubble(&mut self, painter: &Painter, island: Rect, pal: &Palette) {
         let grow = self.water_bubble.value;
         if grow <= 0.01 {
             self.water_rect = None;
             return;
         }
         let galley =
-            painter.layout_no_wrap("Hora de tomar um copo d'água!".to_string(), FontId::proportional(12.5), TEXT);
+            painter.layout_no_wrap("Hora de tomar um copo d'água!".to_string(), FontId::proportional(12.5), pal.text);
         let (pad_x, icon_w, gap, full_h) = (13.0, 14.0, 8.0, 34.0);
         let full_w = pad_x + icon_w + gap + galley.size().x + pad_x;
         let size = vec2(full_w * grow.clamp(0.18, 1.12), full_h * grow.clamp(0.18, 1.0));
@@ -2225,14 +2188,18 @@ impl IslandApp {
         self.water_rect = self.water.showing().then_some(rect);
 
         let vis = grow.clamp(0.0, 1.0);
-        let water_blue = Color32::from_rgb(90, 200, 250);
-        let fill = if self.water_hovered && self.water.showing() { Color32::from_rgb(22, 22, 26) } else { ISLAND };
-        let border = Stroke::new(1.0, fade(water_blue, 0.35 * vis));
-        let radius = (size.y / 2.0).min(17.0);
+        let fill = if self.water_hovered && self.water.showing() { pal.surface_card } else { pal.notch_bg };
+        let border = Stroke::new(1.0, fade(pal.border_strong, vis));
+        let radius = 10.0;
 
         painter.add(
-            Shadow { offset: [0, 4], blur: 14, spread: 0, color: Color32::from_black_alpha((90.0 * vis) as u8) }
-                .as_shape(rect, radius),
+            Shadow {
+                offset: [0, 4],
+                blur: 14,
+                spread: 0,
+                color: Color32::from_black_alpha((pal.shadow_alpha as f32 * vis) as u8),
+            }
+            .as_shape(rect, radius),
         );
         painter.rect_filled(rect, radius, fill);
         painter.rect_stroke(rect, radius, border, StrokeKind::Inside);
@@ -2258,7 +2225,7 @@ impl IslandApp {
             p.galley_with_override_text_color(
                 pos2(rect.left() + pad_x + icon_w + gap, cy - galley.size().y / 2.0),
                 galley,
-                fade(TEXT, alpha),
+                fade(pal.text, alpha),
             );
         }
     }
@@ -2270,7 +2237,7 @@ impl IslandApp {
         ui: &mut Ui,
         p: &Painter,
         island: Rect,
-        accent: Color32,
+        pal: &Palette,
         open: f32,
         now: Instant,
         time: f32,
@@ -2287,17 +2254,17 @@ impl IslandApp {
         draw_ifood_logo(p, pos2(left, top + 11.0), 1.2, a);
         let number = (!order.number.is_empty()).then(|| format!("Pedido nº {}", order.number));
         let number_width = number.as_ref().map_or(0.0, |n| {
-            p.text(pos2(right, top + 11.0), Align2::RIGHT_CENTER, n, FontId::proportional(11.5), fade(TEXT_DIM, a))
+            p.text(pos2(right, top + 11.0), Align2::RIGHT_CENTER, n, FontId::proportional(11.5), fade(pal.text_dim, a))
                 .width()
                 + 12.0
         });
         let store = if order.store.is_empty() { "Seu pedido" } else { &order.store };
         let x = left + logo + 10.0;
-        text_fit(p, pos2(x, top + 11.0), Align2::LEFT_CENTER, store, 15.0, fade(TEXT, a), right - number_width - x);
+        text_fit(p, pos2(x, top + 11.0), Align2::LEFT_CENTER, store, 15.0, fade(pal.text, a), right - number_width - x);
 
         // Etapa (grande) e previsão de entrega.
         let highlight = order.highlight(now);
-        let stage_color = if order.stage == Stage::Cancelled { LATE } else { TEXT.lerp_to_gamma(accent, highlight) };
+        let stage_color = if order.stage == Stage::Cancelled { LATE } else { pal.text.lerp_to_gamma(pal.accent, highlight) };
         p.text(
             pos2(left, top + 50.0),
             Align2::LEFT_CENTER,
@@ -2308,38 +2275,38 @@ impl IslandApp {
         if !order.eta.is_empty() && order.stage < Stage::Arrived {
             let late = eta_passed(&order.eta);
             let label = if late { "Previsão (atrasado)" } else { "Previsão de entrega" };
-            p.text(pos2(right, top + 41.0), Align2::RIGHT_CENTER, label, FontId::proportional(10.5), fade(TEXT_DIM, a));
-            let color = if late { LATE } else { TEXT };
+            p.text(pos2(right, top + 41.0), Align2::RIGHT_CENTER, label, FontId::proportional(10.5), fade(pal.text_dim, a));
+            let color = if late { LATE } else { pal.text };
             let eta = order.eta.replace('-', " – ");
             p.text(pos2(right, top + 58.0), Align2::RIGHT_CENTER, eta, FontId::proportional(15.0), fade(color, a));
         }
 
-        draw_order_steps(p, left, right, top + 86.0, order.stage, accent, a);
+        draw_order_steps(p, left, right, top + 86.0, order.stage, pal, a);
 
         // Mapa (com os pontos que o site informou) ou o desenho loja → você.
         let has_map = order.from.is_some() || order.to.is_some() || order.courier.is_some();
         let height = if has_map { ORDER_MAP_HEIGHT } else { ORDER_ROUTE_HEIGHT };
         let area = Rect::from_min_size(pos2(left, top + ORDER_TOP), vec2(right - left, height));
         if has_map {
-            self.draw_order_map(ui.ctx(), p, area, &order, accent, a, time);
+            self.draw_order_map(ui.ctx(), p, area, &order, pal, a, time);
         } else {
-            draw_route(p, area, order.stage, accent, a, time);
+            draw_route(p, area, order.stage, pal, a, time);
         }
 
         // Entregador, código e mensagens.
         let mut chips = Vec::new();
         if !order.driver.is_empty() {
             let vehicle = if order.vehicle.is_empty() { String::new() } else { format!(" · {}", order.vehicle) };
-            chips.push((format!("{}{vehicle}", order.driver), TEXT));
+            chips.push((format!("{}{vehicle}", order.driver), pal.text));
         } else if order.stage < Stage::Shipping && !order.stage.is_final() {
-            chips.push(("Entregador ainda não definido".to_string(), TEXT_DIM));
+            chips.push(("Entregador ainda não definido".to_string(), pal.text_dim));
         }
         if !order.code.is_empty() && !order.stage.is_final() {
-            chips.push((format!("Código {}", order.code), TEXT));
+            chips.push((format!("Código {}", order.code), pal.text));
         }
         if order.chats > 0 {
             let text = if order.chats == 1 { "1 mensagem".to_string() } else { format!("{} mensagens", order.chats) };
-            let color = if order.new_chat && highlight > 0.0 { accent } else { TEXT };
+            let color = if order.new_chat && highlight > 0.0 { pal.accent } else { pal.text };
             chips.push((text, color));
         }
         let mut x = left;
@@ -2350,7 +2317,8 @@ impl IslandApp {
             if chip.right() > right {
                 break;
             }
-            p.rect_filled(chip, 13.0, fade(Color32::WHITE, a * 0.07));
+            p.rect_filled(chip, 6.0, fade(pal.surface_subtle, a));
+            p.rect_stroke(chip, 6.0, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
             p.galley_with_override_text_color(chip.center() - galley.size() / 2.0, galley, fade(color, a));
             x = chip.right() + 8.0;
         }
@@ -2360,7 +2328,7 @@ impl IslandApp {
             pos2(right - 150.0, island.bottom() - PADDING - 30.0),
             pos2(right, island.bottom() - PADDING),
         );
-        if text_button(ui, p, "order-open", button, "Abrir no navegador", false, accent, a, interactive) {
+        if text_button(ui, p, "order-open", button, "Abrir no navegador", false, pal, a, interactive) {
             delivery::open_order(&order.id);
         }
     }
@@ -2373,7 +2341,7 @@ impl IslandApp {
         p: &Painter,
         area: Rect,
         order: &Order,
-        accent: Color32,
+        pal: &Palette,
         a: f32,
         time: f32,
     ) {
@@ -2381,7 +2349,7 @@ impl IslandApp {
         let points: Vec<(f64, f64)> = [order.from, order.to, order.courier].into_iter().flatten().collect();
         let Some((z, center)) = map::frame(&points, area.width() as f64, area.height() as f64) else { return };
         let origin = (center.0 - area.width() as f64 / 2.0, center.1 - area.height() as f64 / 2.0);
-        p.rect_filled(area, 12.0, fade(Color32::from_rgb(26, 26, 30), a));
+        p.rect_filled(area, 10.0, fade(Color32::from_rgb(26, 26, 30), a));
 
         // Os azulejos que cobrem o retângulo (os que ainda não chegaram ficam no fundo cinza).
         let clip = p.with_clip_rect(area.intersect(p.clip_rect()));
@@ -2425,82 +2393,34 @@ impl IslandApp {
             draw_store_pin(&clip, at(from), a);
         }
         if let Some(to) = order.to {
-            draw_home_pin(&clip, at(to), a);
+            draw_home_pin(&clip, at(to), pal, a);
         }
         if let Some(courier) = order.courier {
-            draw_courier_pin(&clip, at(courier), accent, a, time);
+            draw_courier_pin(&clip, at(courier), pal.accent, a, time);
         }
 
         // Cantos arredondados: uma moldura da cor da ilha por cima das pontas.
-        p.rect_stroke(area, 12.0, Stroke::new(6.0, fade(ISLAND, a)), StrokeKind::Outside);
-        let credits = p.layout_no_wrap(map::CREDITS.to_string(), FontId::proportional(9.0), TEXT_DIM);
+        p.rect_stroke(area, 10.0, Stroke::new(6.0, fade(pal.pet_cutout, a)), StrokeKind::Outside);
+        let credits = p.layout_no_wrap(map::CREDITS.to_string(), FontId::proportional(9.0), pal.text_dim);
         let box_rect = Rect::from_min_size(
             area.right_bottom() - credits.size() - vec2(14.0, 8.0),
             credits.size() + vec2(8.0, 4.0),
         );
         p.rect_filled(box_rect, 4.0, fade(Color32::from_black_alpha(150), a));
-        p.galley_with_override_text_color(box_rect.min + vec2(4.0, 2.0), credits, fade(TEXT_DIM, a));
+        p.galley_with_override_text_color(box_rect.min + vec2(4.0, 2.0), credits, fade(Color32::from_rgb(190, 190, 198), a));
         if self.map.loading() {
             p.text(
                 area.center(),
                 Align2::CENTER_CENTER,
                 "Carregando mapa…",
                 FontId::proportional(11.5),
-                fade(TEXT_DIM, a * 0.8),
+                fade(Color32::from_rgb(190, 190, 198), a * 0.8),
             );
         }
     }
 
-    /// Linha do painel para liberar a medição de FPS.
-    #[allow(clippy::too_many_arguments)]
-    fn draw_fps_row(
-        &mut self,
-        ui: &mut Ui,
-        p: &Painter,
-        row: Rect,
-        access: FpsAccess,
-        accent: Color32,
-        a: f32,
-        interactive: bool,
-    ) {
-        let cy = row.center().y + (1.0 - a) * 12.0;
-        if access == FpsAccess::Requested {
-            let text = "Permissão pedida. Saia e entre no Windows para o FPS aparecer.";
-            text_fit(p, pos2(row.left(), cy), Align2::LEFT_CENTER, text, 12.0, fade(TEXT_DIM, a), row.width());
-            return;
-        }
-
-        let button = Rect::from_center_size(pos2(row.right() - 36.0, cy), vec2(72.0, 24.0));
-        let text = "Mostrar FPS nos jogos exige uma permissão do Windows";
-        text_fit(
-            p,
-            pos2(row.left(), cy),
-            Align2::LEFT_CENTER,
-            text,
-            12.0,
-            fade(TEXT_DIM, a),
-            button.left() - 10.0 - row.left(),
-        );
-
-        let id = ui.scope_id().with("enable-fps");
-        let mut hover = false;
-        if interactive {
-            let resp = ui.interact(button, id, Sense::click());
-            hover = resp.hovered();
-            if hover {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
-            if resp.clicked() {
-                self.backend.send(Command::EnableFps);
-            }
-        }
-        let lift = ui.ctx().animate_bool_with_time(id, hover, 0.12);
-        p.rect_filled(button.expand(lift), 12.0, fade(accent, a * (0.8 + 0.2 * lift)));
-        p.text(button.center(), Align2::CENTER_CENTER, "Ativar", FontId::proportional(12.5), fade(ISLAND, a));
-    }
-
     /// Quatro mostradores em grade 2x2: CPU e GPU em cima, RAM e temperatura embaixo.
-    fn draw_stats(&self, p: &Painter, origin: Pos2, width: f32, sys: &System, alpha: f32) {
+    fn draw_stats(&self, p: &Painter, origin: Pos2, width: f32, sys: &System, pal: &Palette, alpha: f32) {
         let tile = vec2((width - TILE_GAP) / 2.0, TILE_HEIGHT);
         // O rótulo diz de onde a temperatura veio, para ninguém confundir a
         // do disco com a do processador.
@@ -2527,30 +2447,40 @@ impl IslandApp {
             let (column, row) = ((i % 2) as f32, (i / 2) as f32);
             let corner = origin + vec2(column * (tile.x + TILE_GAP), row * (tile.y + TILE_GAP));
             let rect = Rect::from_min_size(corner, tile);
-            p.rect_filled(rect, 12.0, fade(Color32::WHITE, alpha * 0.05));
+            p.rect_filled(rect, 8.0, fade(pal.surface_subtle, alpha));
+            p.rect_stroke(rect, 8.0, Stroke::new(1.0, fade(pal.border, alpha)), StrokeKind::Inside);
 
-            let level = if available { self.gauges[i] } else { 0.0 };
-            let center = pos2(rect.left() + 24.0, rect.center().y);
-            draw_ring(p, center, 12.5, level, fade(level_color(level), alpha), fade(Color32::WHITE, alpha * 0.12));
-
-            let x = rect.left() + 46.0;
             p.text(
-                pos2(x, rect.center().y - 8.0),
+                pos2(rect.left() + 10.0, rect.top() + 15.0),
                 Align2::LEFT_CENTER,
                 label,
-                FontId::proportional(11.0),
-                fade(TEXT_DIM, alpha),
+                FontId::proportional(11.5),
+                fade(pal.text_dim, alpha),
             );
-            let value_color = if available { TEXT } else { TEXT_DIM };
+            let value_color = if available { pal.text } else { pal.text_dim };
             text_fit(
                 p,
-                pos2(x, rect.center().y + 8.0),
-                Align2::LEFT_CENTER,
+                pos2(rect.right() - 10.0, rect.top() + 15.0),
+                Align2::RIGHT_CENTER,
                 &value,
                 12.5,
                 fade(value_color, alpha),
-                rect.right() - 6.0 - x,
+                tile.x * 0.58,
             );
+
+            let bar_track = Rect::from_min_max(
+                pos2(rect.left() + 10.0, rect.bottom() - 13.0),
+                pos2(rect.right() - 10.0, rect.bottom() - 9.0),
+            );
+            p.rect_filled(bar_track, 2.0, fade(pal.track, alpha));
+            let level = if available { self.gauges[i].clamp(0.0, 1.0) } else { 0.0 };
+            if level > 0.01 {
+                let bar_fill = Rect::from_min_size(
+                    bar_track.min,
+                    vec2((bar_track.width() * level).max(4.0), bar_track.height()),
+                );
+                p.rect_filled(bar_fill, 2.0, fade(pal.accent, alpha));
+            }
         }
     }
 
@@ -2576,20 +2506,20 @@ impl IslandApp {
 
     /// Cartão inicial: abrir junto com o Windows, o que aparece na ilha, o pet
     /// e de qual sensor vem a temperatura.
-    fn draw_welcome(&mut self, ui: &mut Ui, p: &Painter, island: Rect, snap: &Snapshot, accent: Color32) {
+    fn draw_welcome(&mut self, ui: &mut Ui, p: &Painter, island: Rect, snap: &Snapshot, pal: &Palette) {
         let interactive = self.mode == Mode::Welcome;
         let a = smoothstep(self.welcome.value * 1.6 - 0.4);
         let left = island.left() + PADDING + 4.0;
         let right = island.right() - PADDING - 4.0;
         let top = island.top() + PADDING;
 
-        p.text(pos2(left, top + 10.0), Align2::LEFT_CENTER, "Islandbar", FontId::proportional(17.0), fade(TEXT, a));
+        p.text(pos2(left, top + 10.0), Align2::LEFT_CENTER, "Islandbar", FontId::proportional(17.0), fade(pal.text, a));
         p.text(
             pos2(left, top + 32.0),
             Align2::LEFT_CENTER,
             "Tudo pronto. Escolha como a ilha vai começar:",
             FontId::proportional(12.5),
-            fade(TEXT_DIM, a),
+            fade(pal.text_dim, a),
         );
 
         // Linha da opção: clicar em qualquer lugar dela liga/desliga.
@@ -2610,17 +2540,18 @@ impl IslandApp {
             Align2::LEFT_CENTER,
             "Iniciar junto com o Windows",
             FontId::proportional(14.0),
-            fade(TEXT, a),
+            fade(pal.text, a),
         );
-        let switch = Rect::from_center_size(pos2(right - 22.0, row.center().y), vec2(44.0, 24.0));
-        p.rect_filled(switch, 12.0, fade(Color32::WHITE, a * 0.16 * (1.0 - on)));
-        p.rect_filled(switch, 12.0, fade(accent, a * on));
-        let knob = pos2(switch.left() + 12.0 + 20.0 * on, switch.center().y);
-        p.circle_filled(knob, 9.0, fade(Color32::WHITE, a));
+        let switch = Rect::from_center_size(pos2(right - 22.0, row.center().y), vec2(44.0, 22.0));
+        p.rect_filled(switch, 11.0, fade(pal.track, a * (1.0 - on)));
+        p.rect_filled(switch, 11.0, fade(pal.accent, a * on));
+        p.rect_stroke(switch, 11.0, Stroke::new(1.0, fade(pal.border, a * (1.0 - on))), StrokeKind::Inside);
+        let knob = pos2(switch.left() + 11.0 + 22.0 * on, switch.center().y);
+        p.circle_filled(knob, 8.0, fade(Color32::WHITE, a));
 
-        // O que aparece na ilha fechada e no modo jogo: cada botão liga/desliga.
+        // O que aparece no notch recolhido: cada botão liga/desliga.
         let cy = top + 100.0;
-        p.text(pos2(left, cy), Align2::LEFT_CENTER, "Mostrar na ilha", FontId::proportional(14.0), fade(TEXT, a));
+        p.text(pos2(left, cy), Align2::LEFT_CENTER, "Mostrar na ilha", FontId::proportional(14.0), fade(pal.text, a));
         let (chip_width, chip_gap) = (46.0, 5.0);
         let shows = [
             ("CPU", self.settings.cpu),
@@ -2634,7 +2565,7 @@ impl IslandApp {
         for (i, (label, on)) in shows.into_iter().enumerate() {
             let x = right - (count - i) as f32 * chip_width - (count - 1 - i) as f32 * chip_gap;
             let chip = Rect::from_min_size(pos2(x, cy - 13.0), vec2(chip_width, 26.0));
-            if choice_chip(ui, p, ("show", i), chip, label, None, on, accent, a, interactive) {
+            if choice_chip(ui, p, ("show", i), chip, label, None, on, pal, a, interactive) {
                 toggled = Some(i);
             }
         }
@@ -2649,7 +2580,7 @@ impl IslandApp {
 
         // O pet: cada botão mostra ele se mexendo (o cartão já desenha a toda velocidade).
         let cy = top + 134.0;
-        p.text(pos2(left, cy), Align2::LEFT_CENTER, "Pet", FontId::proportional(14.0), fade(TEXT, a));
+        p.text(pos2(left, cy), Align2::LEFT_CENTER, "Pet", FontId::proportional(14.0), fade(pal.text, a));
         let (pet_width, pet_gap) = (96.0, 6.0);
         let pose = pet::gesture(ui.input(|i| i.time));
         // Com música, os pets do cartão cantam junto.
@@ -2658,22 +2589,22 @@ impl IslandApp {
             let x = right - (3 - i) as f32 * pet_width - (2 - i) as f32 * pet_gap;
             let chip = Rect::from_min_size(pos2(x, cy - 14.0), vec2(pet_width, 28.0));
             let chosen = self.settings.pet == pet;
-            if choice_chip(ui, p, ("pet", i), chip, "", None, chosen, accent, a, interactive) {
+            if choice_chip(ui, p, ("pet", i), chip, "", None, chosen, pal, a, interactive) {
                 self.settings.pet = pet;
             }
-            pet::draw(p, pet, pos2(chip.left() + 20.0, cy), 0.62, &bars, pose, accent, ISLAND, a);
+            pet::draw(p, pet, pos2(chip.left() + 20.0, cy), 0.62, &bars, pose, pal.accent, pal.pet_cutout, a);
             let name = match pet {
                 Pet::Bars => "Barrinhas",
                 Pet::Ghost => "Fantasma",
                 Pet::Robot => "Robô",
             };
-            let color = if chosen { TEXT } else { TEXT_DIM };
+            let color = if chosen { pal.accent } else { pal.text_dim };
             p.text(pos2(chip.left() + 36.0, cy), Align2::LEFT_CENTER, name, FontId::proportional(12.5), fade(color, a));
         }
 
         // De qual sensor vem a temperatura. Cada botão mostra o valor de agora,
         // para dar para ver qual é qual (o PC pode não ter algum: "n/d").
-        p.text(pos2(left, top + 164.0), Align2::LEFT_CENTER, "Temperatura", FontId::proportional(14.0), fade(TEXT, a));
+        p.text(pos2(left, top + 164.0), Align2::LEFT_CENTER, "Temperatura", FontId::proportional(14.0), fade(pal.text, a));
         let sys = &snap.system;
         let column = (right - left - 8.0) / 2.0;
         for (i, choice) in TempChoice::ALL.into_iter().enumerate() {
@@ -2688,14 +2619,14 @@ impl IslandApp {
             };
             let value = sys.temp(choice).map_or_else(|| "n/d".to_string(), |t| format!("{:.0}°C", t.celsius));
             let chosen = self.settings.temp == choice;
-            if choice_chip(ui, p, ("temp", i), chip, name, Some(&value), chosen, accent, a, interactive) {
+            if choice_chip(ui, p, ("temp", i), chip, name, Some(&value), chosen, pal, a, interactive) {
                 self.settings.temp = choice;
             }
         }
 
         // Clima: a cidade encontrada e de onde veio (só um aviso, não dá para clicar).
         let cy = top + 264.0;
-        p.text(pos2(left, cy), Align2::LEFT_CENTER, "Clima", FontId::proportional(14.0), fade(TEXT, a));
+        p.text(pos2(left, cy), Align2::LEFT_CENTER, "Clima", FontId::proportional(14.0), fade(pal.text, a));
         let chip = Rect::from_min_max(pos2(right - 230.0, cy - 13.0), pos2(right, cy + 13.0));
         let found = weather::current();
         let (city, from) = match (&found, weather::state()) {
@@ -2710,20 +2641,20 @@ impl IslandApp {
             (None, _) => ("Procurando sua cidade…", ""),
         };
         let value = (!from.is_empty()).then_some(from);
-        choice_chip(ui, p, ("weather", 0), chip, city, value, found.is_some(), accent, a, false);
+        choice_chip(ui, p, ("weather", 0), chip, city, value, found.is_some(), pal, a, false);
         text_fit(
             p,
             pos2(left, top + 289.0),
             Align2::LEFT_CENTER,
             "Pela localização do Windows ou, se ela estiver desligada, pela internet.",
             11.0,
-            fade(TEXT_DIM, a),
+            fade(pal.text_dim, a),
             right - left,
         );
 
         // Pedidos do iFood: prepara a extensão do navegador e abre a pasta dela.
         let cy = top + 318.0;
-        p.text(pos2(left, cy), Align2::LEFT_CENTER, "Pedidos do iFood", FontId::proportional(14.0), fade(TEXT, a));
+        p.text(pos2(left, cy), Align2::LEFT_CENTER, "Pedidos do iFood", FontId::proportional(14.0), fade(pal.text, a));
         let chip = Rect::from_min_max(pos2(right - 150.0, cy - 13.0), pos2(right, cy + 13.0));
         // Já instalada: o botão vira só um aviso (não dá para clicar).
         let label = match (self.extension_installed, self.extension_opened) {
@@ -2733,7 +2664,7 @@ impl IslandApp {
         };
         let marked = self.extension_installed || self.extension_opened;
         let clickable = interactive && !self.extension_installed;
-        if choice_chip(ui, p, ("ifood", 0), chip, label, None, marked, accent, a, clickable) {
+        if choice_chip(ui, p, ("ifood", 0), chip, label, None, marked, pal, a, clickable) {
             self.extension_opened = true;
             delivery::extension::open();
         }
@@ -2752,7 +2683,7 @@ impl IslandApp {
         };
         for (i, line) in hint.iter().enumerate() {
             let y = top + 343.0 + i as f32 * 15.0;
-            text_fit(p, pos2(left, y), Align2::LEFT_CENTER, line, 11.0, fade(TEXT_DIM, a), right - left);
+            text_fit(p, pos2(left, y), Align2::LEFT_CENTER, line, 11.0, fade(pal.text_dim, a), right - left);
         }
 
         // Botão "Iniciar".
@@ -2766,7 +2697,7 @@ impl IslandApp {
             Align2::LEFT_CENTER,
             "Para mudar depois, abra o .exe de novo.",
             11.5,
-            fade(TEXT_DIM, a),
+            fade(pal.text_dim, a),
             button.left() - 12.0 - left,
         );
         let button_id = ui.scope_id().with("start");
@@ -2784,8 +2715,8 @@ impl IslandApp {
             }
         }
         let lift = ui.ctx().animate_bool_with_time(button_id, hover, 0.12);
-        p.rect_filled(button.expand(lift * 1.5), 16.0, fade(accent, a * (0.85 + 0.15 * lift)));
-        p.text(button.center(), Align2::CENTER_CENTER, "Iniciar", FontId::proportional(14.0), fade(ISLAND, a));
+        p.rect_filled(button.expand(lift), 6.0, fade(pal.accent, a * (0.90 + 0.10 * lift)));
+        p.text(button.center(), Align2::CENTER_CENTER, "Iniciar", FontId::proportional(14.0), fade(pal.accent_text, a));
     }
 }
 
@@ -2800,7 +2731,7 @@ struct SliderResult {
     active: bool,
 }
 
-/// Slider em formato de pílula; a parte clara mostra o som saindo ao vivo.
+/// Slider estilo WinUI 3; o trecho brilhante mostra o som saindo ao vivo.
 #[allow(clippy::too_many_arguments)]
 fn slider(
     ui: &mut Ui,
@@ -2809,7 +2740,7 @@ fn slider(
     rect: Rect,
     value: f32,
     peak: f32,
-    color: Color32,
+    pal: &Palette,
     alpha: f32,
     interactive: bool,
 ) -> SliderResult {
@@ -2823,42 +2754,52 @@ fn slider(
         hot = resp.hovered() || result.active;
         if result.active {
             if let Some(pos) = resp.interact_pointer_pos() {
-                let track_left = rect.left() + 4.0;
-                let track_width = rect.width() - 8.0;
+                let track_left = rect.left() + 6.0;
+                let track_width = rect.width() - 12.0;
                 result.changed = Some(((pos.x - track_left) / track_width).clamp(0.0, 1.0));
             }
         }
     }
 
-    // A barra engorda quando o mouse passa por cima.
     let grow = ui.ctx().animate_bool_with_time(id, hot, 0.14);
-    let thickness = 6.0 + 5.0 * grow;
-    let track = Rect::from_center_size(rect.center(), vec2(rect.width() - 8.0, thickness));
-    let rounding = thickness / 2.0;
+    let thickness = 4.0;
+    let track = Rect::from_center_size(rect.center(), vec2(rect.width() - 12.0, thickness));
+    let rounding = 2.0;
     let value = result.changed.unwrap_or(value).clamp(0.0, 1.0);
 
-    p.rect_filled(track, rounding, fade(Color32::WHITE, alpha * 0.12));
+    p.rect_filled(track, rounding, fade(pal.track, alpha));
     if value > 0.0 {
         let width = (track.width() * value).max(thickness);
         let fill = Rect::from_min_size(track.min, vec2(width, thickness));
-        p.rect_filled(fill, rounding, fade(color, alpha * (0.55 + 0.2 * grow)));
+        p.rect_filled(fill, rounding, fade(pal.accent, alpha));
 
         let live = width * peak.clamp(0.0, 1.0);
         if live > thickness * 0.5 {
             let live_rect = Rect::from_min_size(track.min, vec2(live.max(thickness), thickness));
-            p.rect_filled(live_rect, rounding, fade(brighten(color), alpha));
+            p.rect_filled(live_rect, rounding, fade(brighten(pal.accent), alpha));
         }
     }
+
+    // Thumb circular WinUI 3 na posição atual.
+    let thumb_x = track.left() + track.width() * value;
+    let thumb_c = pos2(thumb_x, track.center().y);
+    let outer_r = 6.5 + 1.0 * grow;
+    p.circle_filled(thumb_c, outer_r, fade(pal.thumb_outer, alpha));
+    p.circle_stroke(thumb_c, outer_r, Stroke::new(1.0, fade(pal.border_strong, alpha)));
+    p.circle_filled(thumb_c, 3.6 + 0.6 * grow, fade(pal.accent, alpha));
+
     result
 }
 
-/// Área clicável redonda. Devolve (clicou?, escala para animar o ícone).
+/// Área clicável arredondada (estilo WinUI 3). Devolve (clicou?, escala para animar o ícone).
+#[allow(clippy::too_many_arguments)]
 fn icon_button(
     ui: &mut Ui,
     p: &Painter,
     id_source: impl std::hash::Hash + std::fmt::Debug,
     center: Pos2,
     radius: f32,
+    pal: &Palette,
     interactive: bool,
     alpha: f32,
 ) -> (bool, f32) {
@@ -2870,27 +2811,10 @@ fn icon_button(
     let hover = ui.ctx().animate_bool_with_time(id, resp.hovered(), 0.12);
     let press = ui.ctx().animate_bool_with_time(id.with("press"), resp.is_pointer_button_down_on(), 0.08);
     if hover > 0.0 {
-        p.circle_filled(center, radius * (1.0 - 0.1 * press), fade(Color32::WHITE, alpha * 0.12 * hover));
+        let rect = Rect::from_center_size(center, Vec2::splat(radius * 1.9 * (1.0 - 0.08 * press)));
+        p.rect_filled(rect, 6.0, fade(pal.text, alpha * 0.10 * hover));
     }
-    (resp.clicked(), 1.0 + 0.12 * hover - 0.2 * press)
-}
-
-/// Mostrador circular: um anel que enche no sentido horário.
-fn draw_ring(p: &Painter, center: Pos2, radius: f32, level: f32, color: Color32, track: Color32) {
-    let arc = |fraction: f32| -> Vec<Pos2> {
-        let steps = (48.0 * fraction).ceil().max(1.0) as usize;
-        (0..=steps)
-            .map(|k| {
-                let angle = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * fraction * k as f32 / steps as f32;
-                center + vec2(angle.cos(), angle.sin()) * radius
-            })
-            .collect()
-    };
-    p.add(Shape::line(arc(1.0), Stroke::new(3.5, track)));
-    let level = level.clamp(0.0, 1.0);
-    if level > 0.005 {
-        p.add(Shape::line(arc(level), Stroke::new(3.5, color)));
-    }
+    (resp.clicked(), 1.0 + 0.08 * hover - 0.15 * press)
 }
 
 /// Barrinhas de equalizador, a partir da esquerda, centradas na vertical.
@@ -3006,9 +2930,8 @@ fn strip_height(strip_len: usize) -> f32 {
 }
 
 /// Altura das partes fixas do painel (música, periféricos, números, rodapé).
-fn panel_fixed_height(snap: &Snapshot, strip_len: usize) -> f32 {
-    let fps_row = if snap.fps_access == FpsAccess::Granted { 0.0 } else { FPS_ROW_HEIGHT };
-    PADDING + HEADER_HEIGHT + 14.0 + strip_height(strip_len) + STATS_HEIGHT + fps_row + FOOTER_HEIGHT
+fn panel_fixed_height(strip_len: usize) -> f32 {
+    PADDING + HEADER_HEIGHT + 14.0 + strip_height(strip_len) + STATS_HEIGHT + FOOTER_HEIGHT
 }
 
 /// Altura das fileiras de saída de som e microfone.
@@ -3024,7 +2947,7 @@ fn sound_page_height(snap: &Snapshot, strip_len: usize) -> f32 {
 
 /// Quantos apps cabem no mixer (além da linha "Geral").
 fn apps_shown(snap: &Snapshot, strip_len: usize) -> usize {
-    let room = (PANEL_MAX_HEIGHT - panel_fixed_height(snap, strip_len) - devices_height(snap)) / ROW_HEIGHT - 1.0;
+    let room = (PANEL_MAX_HEIGHT - panel_fixed_height(strip_len) - devices_height(snap)) / ROW_HEIGHT - 1.0;
     snap.sessions.len().min(MAX_APPS).min(room.max(0.0) as usize)
 }
 
@@ -3037,7 +2960,7 @@ fn text_button(
     rect: Rect,
     label: &str,
     filled: bool,
-    accent: Color32,
+    pal: &Palette,
     a: f32,
     interactive: bool,
 ) -> bool {
@@ -3045,13 +2968,15 @@ fn text_button(
     let resp = interactive.then(|| ui.interact(rect, id, Sense::click()));
     let hovered = resp.as_ref().is_some_and(|r| r.hovered());
     let hover = ui.ctx().animate_bool_with_time(id, hovered, 0.12);
-    let radius = rect.height() / 2.0;
+    let radius = 6.0;
     if filled {
-        p.rect_filled(rect.expand(hover * 1.5), radius, fade(accent, a * (0.85 + 0.15 * hover)));
-        p.text(rect.center(), Align2::CENTER_CENTER, label, FontId::proportional(13.5), fade(ISLAND, a));
+        p.rect_filled(rect.expand(hover), radius, fade(pal.accent, a * (0.90 + 0.10 * hover)));
+        p.text(rect.center(), Align2::CENTER_CENTER, label, FontId::proportional(13.5), fade(pal.accent_text, a));
     } else {
-        p.rect_filled(rect, radius, fade(Color32::WHITE, a * (0.07 + 0.08 * hover)));
-        let color = if hover > 0.5 { TEXT } else { TEXT_DIM.lerp_to_gamma(TEXT, 0.4) };
+        let bg = pal.surface_subtle.lerp_to_gamma(pal.surface_hover, hover);
+        p.rect_filled(rect, radius, fade(bg, a));
+        p.rect_stroke(rect, radius, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
+        let color = if hover > 0.5 { pal.text } else { pal.text_dim.lerp_to_gamma(pal.text, 0.5) };
         p.text(rect.center(), Align2::CENTER_CENTER, label, FontId::proportional(12.5), fade(color, a));
     }
     if hovered {
@@ -3079,7 +3004,7 @@ fn draw_weather_page(
     left: f32,
     right: f32,
     top: f32,
-    accent: Color32,
+    pal: &Palette,
     a: f32,
     interactive: bool,
 ) {
@@ -3089,19 +3014,19 @@ fn draw_weather_page(
             _ => "Procurando o clima da sua cidade…",
         };
         let center = pos2((left + right) / 2.0, top + WEATHER_PAGE_HEIGHT / 2.0 - 8.0);
-        p.text(center, Align2::CENTER_CENTER, text, FontId::proportional(13.0), fade(TEXT_DIM, a));
+        p.text(center, Align2::CENTER_CENTER, text, FontId::proportional(13.0), fade(pal.text_dim, a));
         return;
     };
 
     // ---- Agora: ícone, temperatura, como está o tempo; cidade e máx/mín à direita ----
     let cy = top + 36.0;
-    weather::draw_icon(p, pos2(left + 26.0, cy), 52.0, now.sky(), now.day, ISLAND, a);
+    weather::draw_icon(p, pos2(left + 26.0, cy), 52.0, now.sky(), now.day, pal.pet_cutout, a);
     let temp = p.text(
         pos2(left + 60.0, cy + 1.0),
         Align2::LEFT_CENTER,
         format!("{:.0}°", now.temp),
         FontId::proportional(40.0),
-        fade(TEXT, a),
+        fade(pal.text, a),
     );
     let side_right = right;
     let max_min = p.text(
@@ -3109,25 +3034,25 @@ fn draw_weather_page(
         Align2::RIGHT_CENTER,
         format!("Máx {:.0}° · Mín {:.0}°", now.max, now.min),
         FontId::proportional(12.0),
-        fade(TEXT_DIM, a),
+        fade(pal.text_dim, a),
     );
     // A coluna da direita cabe o "Máx · Mín" e a cidade (com o alfinete), até 130 pontos.
     let city_width = if now.city.is_empty() {
         0.0
     } else {
-        p.layout_no_wrap(now.city.clone(), FontId::proportional(12.0), TEXT_DIM).size().x.min(116.0)
+        p.layout_no_wrap(now.city.clone(), FontId::proportional(12.0), pal.text_dim).size().x.min(116.0)
     };
     let column_left = max_min.left().min(side_right - city_width - 14.0);
     let text_x = temp.right() + 12.0;
     let text_room = column_left - 10.0 - text_x;
-    text_fit(p, pos2(text_x, cy - 8.0), Align2::LEFT_CENTER, now.description(), 13.5, fade(TEXT, a), text_room);
+    text_fit(p, pos2(text_x, cy - 8.0), Align2::LEFT_CENTER, now.description(), 13.5, fade(pal.text, a), text_room);
     text_fit(
         p,
         pos2(text_x, cy + 9.0),
         Align2::LEFT_CENTER,
         &format!("Sensação de {:.0}°", now.feels),
         12.0,
-        fade(TEXT_DIM, a),
+        fade(pal.text_dim, a),
         text_room,
     );
     if !now.city.is_empty() {
@@ -3137,10 +3062,10 @@ fn draw_weather_page(
             Align2::RIGHT_CENTER,
             &now.city,
             12.0,
-            fade(TEXT_DIM, a),
+            fade(pal.text_dim, a),
             city_width + 0.5,
         );
-        weather::draw_pin(p, pos2(side_right - city_width - 7.0, cy - 8.0), 11.0, fade(TEXT_DIM, a), ISLAND);
+        weather::draw_pin(p, pos2(side_right - city_width - 7.0, cy - 8.0), 11.0, fade(pal.text_dim, a), pal.pet_cutout);
     }
 
     // ---- Quadradinhos: umidade, vento, chuva, índice UV ----
@@ -3159,7 +3084,8 @@ fn draw_weather_page(
     let width = (right - left - gap * 3.0) / 4.0;
     for (i, (detail, label, value)) in tiles.into_iter().enumerate() {
         let rect = Rect::from_min_size(pos2(left + i as f32 * (width + gap), top + 76.0), vec2(width, 44.0));
-        p.rect_filled(rect, 12.0, fade(Color32::WHITE, a * 0.05));
+        p.rect_filled(rect, 8.0, fade(pal.surface_subtle, a));
+        p.rect_stroke(rect, 8.0, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
         weather::draw_detail(p, pos2(rect.left() + 17.0, rect.center().y), 17.0, detail, a);
         let x = rect.left() + 31.0;
         p.text(
@@ -3167,13 +3093,13 @@ fn draw_weather_page(
             Align2::LEFT_CENTER,
             label,
             FontId::proportional(10.5),
-            fade(TEXT_DIM, a),
+            fade(pal.text_dim, a),
         );
         // Sem espaço para tudo (ex.: "9 muito alto"): fica só o número.
         let room = rect.right() - 4.0 - x;
-        let fits = p.layout_no_wrap(value.clone(), FontId::proportional(12.5), TEXT).size().x <= room;
+        let fits = p.layout_no_wrap(value.clone(), FontId::proportional(12.5), pal.text).size().x <= room;
         let value = if fits { value.as_str() } else { value.split(' ').next().unwrap_or_default() };
-        text_fit(p, pos2(x, rect.center().y + 8.0), Align2::LEFT_CENTER, value, 12.5, fade(TEXT, a), room);
+        text_fit(p, pos2(x, rect.center().y + 8.0), Align2::LEFT_CENTER, value, 12.5, fade(pal.text, a), room);
     }
 
     // ---- Próximas horas: "Agora" e as cinco seguintes ----
@@ -3188,8 +3114,8 @@ fn draw_weather_page(
                 (format!("{}h", hour.hour), weather::sky(hour.code), hour.day, hour.temp, hour.rain)
             }
         };
-        p.text(pos2(x, top + 138.0), Align2::CENTER_CENTER, when, FontId::proportional(11.0), fade(TEXT_DIM, a));
-        weather::draw_icon(p, pos2(x, top + 157.0), 20.0, sky, day, ISLAND, a);
+        p.text(pos2(x, top + 138.0), Align2::CENTER_CENTER, when, FontId::proportional(11.0), fade(pal.text_dim, a));
+        weather::draw_icon(p, pos2(x, top + 157.0), 20.0, sky, day, pal.pet_cutout, a);
         // A chance de chuva só aparece quando vale a pena levar guarda-chuva.
         if let Some(rain) = rain.filter(|r| *r >= 30.0) {
             p.text(
@@ -3205,7 +3131,7 @@ fn draw_weather_page(
             Align2::CENTER_CENTER,
             format!("{temp:.0}°"),
             FontId::proportional(12.5),
-            fade(TEXT, a),
+            fade(pal.text, a),
         );
     }
 
@@ -3220,7 +3146,7 @@ fn draw_weather_page(
         };
         let rect = Rect::from_center_size(pos2((left + right) / 2.0, top + 214.0), vec2(240.0, 26.0));
         let clickable = interactive && permission != weather::Permission::Asking;
-        if text_button(ui, p, "weather-location", rect, label, false, accent, a, clickable) {
+        if text_button(ui, p, "weather-location", rect, label, false, pal, a, clickable) {
             match permission {
                 weather::Permission::Denied => weather::open_settings(),
                 _ => weather::request_permission(),
@@ -3240,7 +3166,7 @@ fn choice_chip(
     label: &str,
     value: Option<&str>,
     chosen: bool,
-    accent: Color32,
+    pal: &Palette,
     a: f32,
     interactive: bool,
 ) -> bool {
@@ -3248,14 +3174,22 @@ fn choice_chip(
     let resp = interactive.then(|| ui.interact(rect, id, Sense::click()));
     let hovered = resp.as_ref().is_some_and(|r| r.hovered());
     let hover = ui.ctx().animate_bool_with_time(id, hovered, 0.12);
-    let radius = rect.height() / 2.0;
+    let radius = 6.0;
     if chosen {
-        p.rect_filled(rect, radius, fade(accent, a * (0.26 + 0.08 * hover)));
-        p.rect_stroke(rect, radius, Stroke::new(1.0, fade(accent, a * 0.7)), StrokeKind::Inside);
+        p.rect_filled(rect, radius, fade(pal.accent, a * (0.16 + 0.06 * hover)));
+        p.rect_stroke(rect, radius, Stroke::new(1.0, fade(pal.accent, a * 0.85)), StrokeKind::Inside);
     } else {
-        p.rect_filled(rect, radius, fade(Color32::WHITE, a * (0.06 + 0.08 * hover)));
+        let bg = pal.surface_subtle.lerp_to_gamma(pal.surface_hover, hover);
+        p.rect_filled(rect, radius, fade(bg, a));
+        p.rect_stroke(rect, radius, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
     }
-    let color = if chosen || hover > 0.5 { TEXT } else { TEXT_DIM };
+    let color = if chosen {
+        pal.accent
+    } else if hover > 0.5 {
+        pal.text
+    } else {
+        pal.text_dim
+    };
     match value {
         Some(value) => {
             let value_rect = p.text(
@@ -3350,32 +3284,9 @@ fn draw_mic(p: &Painter, c: Pos2, r: f32, color: Color32) {
 // Cores
 // ---------------------------------------------------------------------------
 
-/// Cor de destaque que passeia devagar pelo arco-íris.
-fn accent_color(time: f32) -> Color32 {
-    Hsva::new((time * 0.025).fract(), 0.62, 1.0, 1.0).into()
-}
-
-/// FPS: verde a partir de 60, amarelo perto de 45, vermelho abaixo de 30.
-fn fps_color(fps: f32) -> Color32 {
-    let good = smoothstep((fps - 28.0) / 32.0);
-    Hsva::new(0.38 * good, 0.6, 1.0, 1.0).into()
-}
-
-/// Verde quando está tranquilo, amarelo no meio, vermelho no limite.
-fn level_color(level: f32) -> Color32 {
-    let heat = smoothstep((level - 0.45) / 0.45);
-    Hsva::new(0.38 * (1.0 - heat), 0.6, 1.0, 1.0).into()
-}
-
 /// Converte °C em 0..1 para o mostrador (30 °C = vazio, 95 °C = cheio).
 fn temp_fraction(celsius: f32) -> f32 {
     ((celsius - 30.0) / 65.0).clamp(0.0, 1.0)
-}
-
-/// Cada app ganha sempre a mesma cor, derivada do nome.
-fn name_color(name: &str) -> Color32 {
-    let hash = name.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
-    Hsva::new((hash % 360) as f32 / 360.0, 0.55, 0.95, 1.0).into()
 }
 
 fn brighten(color: Color32) -> Color32 {
@@ -3450,21 +3361,21 @@ fn order_step(stage: Stage) -> i32 {
 }
 
 /// Linha do andamento: Confirmado → Em preparo → A caminho → Entregue.
-fn draw_order_steps(p: &Painter, left: f32, right: f32, cy: f32, stage: Stage, accent: Color32, a: f32) {
+fn draw_order_steps(p: &Painter, left: f32, right: f32, cy: f32, stage: Stage, pal: &Palette, a: f32) {
     let names = ["Confirmado", "Em preparo", "A caminho", "Entregue"];
     let done = order_step(stage);
     let (start, end) = (left + 5.0, right - 5.0);
     let x = |i: usize| start + (end - start) * i as f32 / 3.0;
-    p.line_segment([pos2(start, cy), pos2(end, cy)], Stroke::new(2.0, fade(Color32::WHITE, a * 0.12)));
+    p.line_segment([pos2(start, cy), pos2(end, cy)], Stroke::new(2.0, fade(pal.track, a)));
     if done > 0 {
-        p.line_segment([pos2(start, cy), pos2(x(done as usize), cy)], Stroke::new(2.0, fade(accent, a)));
+        p.line_segment([pos2(start, cy), pos2(x(done as usize), cy)], Stroke::new(2.0, fade(pal.accent, a)));
     }
     for (i, name) in names.iter().enumerate() {
         let reached = i as i32 <= done;
         if reached {
-            p.circle_filled(pos2(x(i), cy), 5.0, fade(accent, a));
+            p.circle_filled(pos2(x(i), cy), 5.0, fade(pal.accent, a));
         } else {
-            p.circle_filled(pos2(x(i), cy), 4.0, fade(Color32::from_rgb(60, 60, 66), a));
+            p.circle_filled(pos2(x(i), cy), 4.0, fade(pal.track, a));
         }
         let anchor = match i {
             0 => Align2::LEFT_CENTER,
@@ -3476,14 +3387,15 @@ fn draw_order_steps(p: &Painter, left: f32, right: f32, cy: f32, stage: Stage, a
             3 => end + 5.0,
             _ => x(i),
         };
-        let color = if reached { TEXT } else { TEXT_DIM };
+        let color = if reached { pal.text } else { pal.text_dim };
         p.text(pos2(label_x, cy + 15.0), anchor, *name, FontId::proportional(10.5), fade(color, a));
     }
 }
 
 /// Sem os pontos do mapa: desenho loja → você, com o entregador pela etapa.
-fn draw_route(p: &Painter, area: Rect, stage: Stage, accent: Color32, a: f32, time: f32) {
-    p.rect_filled(area, 12.0, fade(Color32::WHITE, a * 0.04));
+fn draw_route(p: &Painter, area: Rect, stage: Stage, pal: &Palette, a: f32, time: f32) {
+    p.rect_filled(area, 8.0, fade(pal.surface_subtle, a));
+    p.rect_stroke(area, 8.0, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
     let cy = area.center().y - 7.0;
     let (start, end) = (area.left() + 36.0, area.right() - 36.0);
     let progress = match stage {
@@ -3492,19 +3404,19 @@ fn draw_route(p: &Painter, area: Rect, stage: Stage, accent: Color32, a: f32, ti
         Stage::Arrived | Stage::Delivered => 1.0,
         _ => 0.0,
     };
-    p.line_segment([pos2(start, cy), pos2(end, cy)], Stroke::new(2.0, fade(Color32::WHITE, a * 0.14)));
+    p.line_segment([pos2(start, cy), pos2(end, cy)], Stroke::new(2.0, fade(pal.track, a)));
     let courier = pos2(start + (end - start) * progress, cy);
     if progress > 0.0 {
-        p.line_segment([pos2(start, cy), courier], Stroke::new(2.0, fade(accent, a)));
+        p.line_segment([pos2(start, cy), courier], Stroke::new(2.0, fade(pal.accent, a)));
     }
     draw_store_pin(p, pos2(start, cy), a);
-    draw_home_pin(p, pos2(end, cy), a);
+    draw_home_pin(p, pos2(end, cy), pal, a);
     // O entregador aparece depois de pegar o pedido (antes disso ele está na loja).
     if progress > 0.0 && progress < 1.0 {
-        draw_courier_pin(p, courier, accent, a, time);
+        draw_courier_pin(p, courier, pal.accent, a, time);
     }
     for (x, label) in [(start, "Loja"), (end, "Você")] {
-        p.text(pos2(x, cy + 20.0), Align2::CENTER_CENTER, label, FontId::proportional(10.5), fade(TEXT_DIM, a));
+        p.text(pos2(x, cy + 20.0), Align2::CENTER_CENTER, label, FontId::proportional(10.5), fade(pal.text_dim, a));
     }
 }
 
@@ -3523,10 +3435,10 @@ fn draw_store_pin(p: &Painter, c: Pos2, a: f32) {
     p.add(Shape::line(handle, Stroke::new(1.0, fade(Color32::WHITE, a))));
 }
 
-/// Marcador da sua casa: bolinha branca com uma casinha.
-fn draw_home_pin(p: &Painter, c: Pos2, a: f32) {
-    p.circle_filled(c, 9.0, fade(TEXT, a));
-    let color = fade(ISLAND, a);
+/// Marcador da sua casa: bolinha contrastante com uma casinha.
+fn draw_home_pin(p: &Painter, c: Pos2, pal: &Palette, a: f32) {
+    p.circle_filled(c, 9.0, fade(pal.text, a));
+    let color = fade(pal.pet_cutout, a);
     let roof = vec![c + vec2(-4.5, -0.5), c + vec2(0.0, -4.8), c + vec2(4.5, -0.5)];
     p.add(Shape::convex_polygon(roof, color, Stroke::NONE));
     p.rect_filled(Rect::from_min_max(c + vec2(-3.2, -0.8), c + vec2(3.2, 4.0)), 0.5, color);
@@ -3548,30 +3460,19 @@ fn notch_rect(middle: f32, width: f32, height: f32, reveal: f32) -> Rect {
     Rect::from_min_size(pos2(middle - draw_w / 2.0, top_y), vec2(draw_w, height))
 }
 
-/// Desenha o corpo Liquid Glass do notch com orelhas côncavas superiores e brilho vítreo.
-fn draw_liquid_glass_notch(
-    painter: &Painter,
-    island: Rect,
-    bottom_radius: f32,
-    accent: Color32,
-    glow: f32,
-    master_peak: f32,
-) {
+/// Desenha o corpo Acrylic Glass do notch estilo MacBook com orelhas côncavas e contorno contínuo.
+fn draw_acrylic_notch(painter: &Painter, island: Rect, bottom_radius: f32, pal: &Palette) {
     use eframe::egui::epaint::{Mesh, Vertex, WHITE_UV};
 
     let br = (island.height() * 0.5).min(island.width() * 0.5).clamp(0.0, bottom_radius.max(0.0));
     let r = br.round().clamp(0.0, 255.0) as u8;
     let rounding = CornerRadius { nw: 0, ne: 0, sw: r, se: r };
 
-    // Brilho colorido que pulsa com o som e sombra inferior.
     painter.add(
-        Shadow { offset: [0, 0], blur: 26, spread: 1, color: fade(accent, glow * 0.55) }.as_shape(island, rounding),
-    );
-    painter.add(
-        Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(110) }
+        Shadow { offset: [0, 8], blur: 22, spread: 0, color: Color32::from_black_alpha(pal.shadow_alpha) }
             .as_shape(island, rounding),
     );
-    painter.rect_filled(island, rounding, GLASS_BG);
+    painter.rect_filled(island, rounding, pal.notch_bg);
 
     // Orelhas côncavas superiores coladas à borda da tela.
     let ear_r = (island.height() * 0.45).clamp(0.0, NOTCH_EAR_RADIUS);
@@ -3580,11 +3481,11 @@ fn draw_liquid_glass_notch(
         let steps = 10usize;
         let add_ear = |mesh: &mut Mesh, corner: Pos2, center: Pos2, start_angle: f32, end_angle: f32| {
             let base = mesh.vertices.len() as u32;
-            mesh.vertices.push(Vertex { pos: corner, uv: WHITE_UV, color: GLASS_BG });
+            mesh.vertices.push(Vertex { pos: corner, uv: WHITE_UV, color: pal.notch_bg });
             for i in 0..=steps {
                 let t = start_angle + (end_angle - start_angle) * (i as f32 / steps as f32);
                 let pos = center + vec2(t.cos(), t.sin()) * ear_r;
-                mesh.vertices.push(Vertex { pos, uv: WHITE_UV, color: GLASS_BG });
+                mesh.vertices.push(Vertex { pos, uv: WHITE_UV, color: pal.notch_bg });
             }
             for i in 0..steps as u32 {
                 mesh.indices.extend_from_slice(&[base, base + 1 + i, base + 2 + i]);
@@ -3607,16 +3508,15 @@ fn draw_liquid_glass_notch(
         painter.add(Shape::mesh(mesh));
     }
 
-    // Reflexo vítreo sutil na parte superior do vidro líquido.
-    let highlight_h = (island.height() * 0.42).min(16.0);
+    // Reflexo vítreo sutil na parte superior do Acrylic Glass.
+    let highlight_h = (island.height() * 0.36).min(14.0);
     if highlight_h > 2.0 && island.width() > 4.0 {
         let sheen =
             Rect::from_min_size(pos2(island.left() + 1.0, island.top()), vec2(island.width() - 2.0, highlight_h));
-        painter.rect_filled(sheen, CornerRadius { nw: 0, ne: 0, sw: 8, se: 8 }, GLASS_HIGHLIGHT);
+        painter.rect_filled(sheen, CornerRadius { nw: 0, ne: 0, sw: 8, se: 8 }, pal.sheen);
     }
 
     // Borda contínua seguindo orelhas, laterais e base (sem fechar no topo).
-    let border_color = GLASS_BORDER.lerp_to_gamma(fade(accent, 0.35 + master_peak * 0.45), 0.35);
     let mut outline = Vec::with_capacity(48);
     let ear_steps = 10usize;
     let corner_steps = 8usize;
@@ -3648,5 +3548,5 @@ fn draw_liquid_glass_notch(
     } else {
         outline.push(pos2(island.right(), island.top()));
     }
-    painter.add(Shape::line(outline, Stroke::new(1.0, border_color)));
+    painter.add(Shape::line(outline, Stroke::new(1.0, pal.border_strong)));
 }
