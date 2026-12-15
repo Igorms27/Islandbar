@@ -602,16 +602,8 @@ mod theme {
         };
 
         let raw = read_dword(w!("Software\\Microsoft\\Windows\\DWM"), w!("AccentColor"));
-        let accent =
-            raw.and_then(|v| adjust_accent(v, dark)).unwrap_or_else(
-                || {
-                    if dark {
-                        [96, 205, 255]
-                    } else {
-                        [0, 103, 192]
-                    }
-                },
-            );
+        let fallback = if dark { [96, 205, 255] } else { [0, 103, 192] };
+        let accent = raw.and_then(|v| adjust_accent(v, dark)).unwrap_or(fallback);
         WindowsTheme { dark, accent }
     }
 
