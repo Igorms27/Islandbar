@@ -263,10 +263,7 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
             changed = true;
             crate::perf::record_backend_thread();
             if debug_system {
-                crate::perf::line(format!(
-                    "{system:?} game={game:?} audio={} {wanted:?}",
-                    audio.is_some()
-                ));
+                crate::perf::line(format!("{system:?} game={game:?} audio={} {wanted:?}", audio.is_some()));
             }
         }
 
@@ -496,10 +493,7 @@ unsafe fn apply(cmd: Command, audio: Option<&Audio>, media: Option<&MediaManager
             current_session(media)?.TrySkipPreviousAsync()?;
         }
         // Tratados no laço principal.
-        Command::Panel(_)
-        | Command::Stats { .. }
-        | Command::SetDevice(_)
-        | Command::VolumeKey(_) => {}
+        Command::Panel(_) | Command::Stats { .. } | Command::SetDevice(_) | Command::VolumeKey(_) => {}
     }
     Ok(())
 }

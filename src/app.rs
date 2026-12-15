@@ -1239,7 +1239,10 @@ impl IslandApp {
         p.rect_filled(header_card, 8.0, fade(pal.surface_subtle, a));
         p.rect_stroke(header_card, 8.0, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
 
-        let art = Rect::from_min_size(pos2(header_card.left() + 6.0, header_card.top() + 6.0), Vec2::splat(HEADER_HEIGHT - 12.0));
+        let art = Rect::from_min_size(
+            pos2(header_card.left() + 6.0, header_card.top() + 6.0),
+            Vec2::splat(HEADER_HEIGHT - 12.0),
+        );
         p.rect_filled(art, 8.0, fade(pal.accent_soft, a));
         p.rect_stroke(art, 8.0, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
         let pose = pet::gesture(ui.input(|i| i.time));
@@ -1261,7 +1264,15 @@ impl IslandApp {
                     fade(pal.text, a),
                     text_width,
                 );
-                text_fit(p, pos2(text_x, cy + 9.0), Align2::LEFT_CENTER, artist, 12.0, fade(pal.text_dim, a), text_width);
+                text_fit(
+                    p,
+                    pos2(text_x, cy + 9.0),
+                    Align2::LEFT_CENTER,
+                    artist,
+                    12.0,
+                    fade(pal.text_dim, a),
+                    text_width,
+                );
             }
             None => {
                 let date = chrono::Local::now().format("%d/%m/%Y").to_string();
@@ -1274,7 +1285,15 @@ impl IslandApp {
                     fade(pal.text, a),
                     text_width,
                 );
-                text_fit(p, pos2(text_x, cy + 9.0), Align2::LEFT_CENTER, &date, 12.0, fade(pal.text_dim, a), text_width);
+                text_fit(
+                    p,
+                    pos2(text_x, cy + 9.0),
+                    Align2::LEFT_CENTER,
+                    &date,
+                    12.0,
+                    fade(pal.text_dim, a),
+                    text_width,
+                );
             }
         }
 
@@ -1289,7 +1308,11 @@ impl IslandApp {
         for (i, (icon, cmd)) in icons.into_iter().enumerate() {
             let center = pos2(buttons_left + 17.0 + i as f32 * 34.0, cy);
             if i == 1 {
-                p.rect_filled(Rect::from_center_size(center, Vec2::splat(28.0)), 6.0, fade(pal.accent_soft, media_alpha));
+                p.rect_filled(
+                    Rect::from_center_size(center, Vec2::splat(28.0)),
+                    6.0,
+                    fade(pal.accent_soft, media_alpha),
+                );
             }
             let (clicked, scale) =
                 icon_button(ui, p, ("media", i), center, 15.0, pal, interactive && has_media, media_alpha);
@@ -1419,7 +1442,13 @@ impl IslandApp {
                     p.rect_filled(badge, 5.0, fade(pal.surface_subtle, a * dim));
                     p.rect_stroke(badge, 5.0, Stroke::new(1.0, fade(pal.border, a * dim)), StrokeKind::Inside);
                     let initial = label.chars().next().unwrap_or('?').to_uppercase().to_string();
-                    p.text(icon_center, Align2::CENTER_CENTER, initial, FontId::proportional(11.5), fade(pal.text, a * dim));
+                    p.text(
+                        icon_center,
+                        Align2::CENTER_CENTER,
+                        initial,
+                        FontId::proportional(11.5),
+                        fade(pal.text, a * dim),
+                    );
                     if muted {
                         let d = vec2(8.0, 8.0) * scale;
                         p.line_segment([icon_center - d, icon_center + d], Stroke::new(1.8, fade(pal.text_dim, a)));
@@ -1490,7 +1519,17 @@ impl IslandApp {
         // ---- Periféricos sem fio (mouse, teclado, controle...) ----
         if !panel_bat.strip.is_empty() {
             let a = next_alpha(open);
-            self.draw_battery_strip(ui, p, left, right, y + 4.0 + (1.0 - a) * 12.0, &panel_bat.strip, pal, a, interactive);
+            self.draw_battery_strip(
+                ui,
+                p,
+                left,
+                right,
+                y + 4.0 + (1.0 - a) * 12.0,
+                &panel_bat.strip,
+                pal,
+                a,
+                interactive,
+            );
             y += strip_height(strip_len);
         }
 
@@ -1840,7 +1879,13 @@ impl IslandApp {
         draw_bell(p, pos2(left + 14.0, cy), 13.0, swing, fade(pal.accent, alpha));
 
         let text_x = left + 40.0;
-        p.text(pos2(text_x, cy - 9.0), Align2::LEFT_CENTER, "Alarme", FontId::proportional(15.0), fade(pal.text, alpha));
+        p.text(
+            pos2(text_x, cy - 9.0),
+            Align2::LEFT_CENTER,
+            "Alarme",
+            FontId::proportional(15.0),
+            fade(pal.text, alpha),
+        );
         let subtitle = match self.alarm.rang_clock() {
             Some(at) => format!("Marcado para {at}"),
             None => "Deu a hora".to_string(),
@@ -2067,8 +2112,11 @@ impl IslandApp {
         let Some(order) = self.last_order.clone() else { return false };
         // A novidade aparece na cor de destaque da ilha por alguns segundos.
         let highlight = if visible { order.highlight(now) } else { 0.0 };
-        let stage_color =
-            if order.is_login() { LATE.lerp_to_gamma(pal.text, 0.25) } else { pal.text.lerp_to_gamma(pal.accent, highlight) };
+        let stage_color = if order.is_login() {
+            LATE.lerp_to_gamma(pal.text, 0.25)
+        } else {
+            pal.text.lerp_to_gamma(pal.accent, highlight)
+        };
 
         // Trechos depois do logo: (texto, tamanho, cor, é o balão de mensagens).
         let stage = (order.stage.text().to_string(), 12.5, stage_color, false);
@@ -2264,7 +2312,8 @@ impl IslandApp {
 
         // Etapa (grande) e previsão de entrega.
         let highlight = order.highlight(now);
-        let stage_color = if order.stage == Stage::Cancelled { LATE } else { pal.text.lerp_to_gamma(pal.accent, highlight) };
+        let stage_color =
+            if order.stage == Stage::Cancelled { LATE } else { pal.text.lerp_to_gamma(pal.accent, highlight) };
         p.text(
             pos2(left, top + 50.0),
             Align2::LEFT_CENTER,
@@ -2275,7 +2324,13 @@ impl IslandApp {
         if !order.eta.is_empty() && order.stage < Stage::Arrived {
             let late = eta_passed(&order.eta);
             let label = if late { "Previsão (atrasado)" } else { "Previsão de entrega" };
-            p.text(pos2(right, top + 41.0), Align2::RIGHT_CENTER, label, FontId::proportional(10.5), fade(pal.text_dim, a));
+            p.text(
+                pos2(right, top + 41.0),
+                Align2::RIGHT_CENTER,
+                label,
+                FontId::proportional(10.5),
+                fade(pal.text_dim, a),
+            );
             let color = if late { LATE } else { pal.text };
             let eta = order.eta.replace('-', " – ");
             p.text(pos2(right, top + 58.0), Align2::RIGHT_CENTER, eta, FontId::proportional(15.0), fade(color, a));
@@ -2407,7 +2462,11 @@ impl IslandApp {
             credits.size() + vec2(8.0, 4.0),
         );
         p.rect_filled(box_rect, 4.0, fade(Color32::from_black_alpha(150), a));
-        p.galley_with_override_text_color(box_rect.min + vec2(4.0, 2.0), credits, fade(Color32::from_rgb(190, 190, 198), a));
+        p.galley_with_override_text_color(
+            box_rect.min + vec2(4.0, 2.0),
+            credits,
+            fade(Color32::from_rgb(190, 190, 198), a),
+        );
         if self.map.loading() {
             p.text(
                 area.center(),
@@ -2475,10 +2534,8 @@ impl IslandApp {
             p.rect_filled(bar_track, 2.0, fade(pal.track, alpha));
             let level = if available { self.gauges[i].clamp(0.0, 1.0) } else { 0.0 };
             if level > 0.01 {
-                let bar_fill = Rect::from_min_size(
-                    bar_track.min,
-                    vec2((bar_track.width() * level).max(4.0), bar_track.height()),
-                );
+                let bar_fill =
+                    Rect::from_min_size(bar_track.min, vec2((bar_track.width() * level).max(4.0), bar_track.height()));
                 p.rect_filled(bar_fill, 2.0, fade(pal.accent, alpha));
             }
         }
@@ -2604,7 +2661,13 @@ impl IslandApp {
 
         // De qual sensor vem a temperatura. Cada botão mostra o valor de agora,
         // para dar para ver qual é qual (o PC pode não ter algum: "n/d").
-        p.text(pos2(left, top + 164.0), Align2::LEFT_CENTER, "Temperatura", FontId::proportional(14.0), fade(pal.text, a));
+        p.text(
+            pos2(left, top + 164.0),
+            Align2::LEFT_CENTER,
+            "Temperatura",
+            FontId::proportional(14.0),
+            fade(pal.text, a),
+        );
         let sys = &snap.system;
         let column = (right - left - 8.0) / 2.0;
         for (i, choice) in TempChoice::ALL.into_iter().enumerate() {
@@ -3065,7 +3128,13 @@ fn draw_weather_page(
             fade(pal.text_dim, a),
             city_width + 0.5,
         );
-        weather::draw_pin(p, pos2(side_right - city_width - 7.0, cy - 8.0), 11.0, fade(pal.text_dim, a), pal.pet_cutout);
+        weather::draw_pin(
+            p,
+            pos2(side_right - city_width - 7.0, cy - 8.0),
+            11.0,
+            fade(pal.text_dim, a),
+            pal.pet_cutout,
+        );
     }
 
     // ---- Quadradinhos: umidade, vento, chuva, índice UV ----
