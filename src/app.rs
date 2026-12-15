@@ -106,10 +106,10 @@ const SOUND: f32 = 0.005;
 const TRIM_AFTER: Duration = Duration::from_secs(30);
 
 const ISLAND: Color32 = Color32::from_rgb(9, 9, 11);
-const GLASS_BG: Color32 = Color32::from_rgba_unmultiplied(12, 13, 18, 224);
-const GLASS_HOVER: Color32 = Color32::from_rgba_unmultiplied(24, 26, 34, 232);
-const GLASS_HIGHLIGHT: Color32 = Color32::from_rgba_unmultiplied(255, 255, 255, 18);
-const GLASS_BORDER: Color32 = Color32::from_rgba_unmultiplied(255, 255, 255, 42);
+const GLASS_BG: Color32 = Color32::from_rgba_premultiplied(11, 11, 16, 224);
+const GLASS_HOVER: Color32 = Color32::from_rgba_premultiplied(22, 24, 31, 232);
+const GLASS_HIGHLIGHT: Color32 = Color32::from_rgba_premultiplied(18, 18, 18, 18);
+const GLASS_BORDER: Color32 = Color32::from_rgba_premultiplied(42, 42, 42, 42);
 /// Vermelho da pílula do pedido (cor de comida/entrega).
 const FOOD: Color32 = Color32::from_rgb(234, 29, 44);
 /// Previsão de entrega que já passou.
@@ -3559,7 +3559,7 @@ fn draw_liquid_glass_notch(
 ) {
     use eframe::egui::epaint::{Mesh, Vertex, WHITE_UV};
 
-    let br = bottom_radius.min(island.height() * 0.5).min(island.width() * 0.5).max(0.0);
+    let br = (island.height() * 0.5).min(island.width() * 0.5).clamp(0.0, bottom_radius.max(0.0));
     let r = br.round().clamp(0.0, 255.0) as u8;
     let rounding = CornerRadius { nw: 0, ne: 0, sw: r, se: r };
 
@@ -3574,7 +3574,7 @@ fn draw_liquid_glass_notch(
     painter.rect_filled(island, rounding, GLASS_BG);
 
     // Orelhas côncavas superiores coladas à borda da tela.
-    let ear_r = NOTCH_EAR_RADIUS.min(island.height() * 0.45).max(0.0);
+    let ear_r = (island.height() * 0.45).clamp(0.0, NOTCH_EAR_RADIUS);
     if ear_r > 0.5 {
         let mut mesh = Mesh::default();
         let steps = 10usize;
