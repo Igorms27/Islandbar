@@ -3,10 +3,9 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use eframe::egui::epaint::{Mesh, Shadow, Vertex, WHITE_UV};
 use eframe::egui::{
-    self, ecolor::Hsva, pos2, vec2, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke,
-    StrokeKind, Ui, Vec2,
+    self, ecolor::Hsva, epaint::Shadow, pos2, vec2, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense,
+    Shape, Stroke, StrokeKind, Ui, Vec2,
 };
 
 use crate::alarm::{self, Alarm};
@@ -728,12 +727,13 @@ impl eframe::App for IslandApp {
 
         let pointer_on_order = order_area.is_some_and(|r| ctx.pointer_latest_pos().is_some_and(|p| r.contains(p)));
         let pointer_on_water = water_area.is_some_and(|r| ctx.pointer_latest_pos().is_some_and(|p| r.contains(p)));
-        let play_btn_rect = (snap.media.is_some()
+        let has_play = snap.media.is_some()
             && self.mode == Mode::Collapsed
             && notch_visible
             && !self.ghost
-            && self.hud.value < 0.25)
-            .then(|| Rect::from_center_size(pos2(island.left() + 56.0, island.center().y), Vec2::splat(22.0)));
+            && self.hud.value < 0.25;
+        let play_btn_rect =
+            has_play.then(|| Rect::from_center_size(pos2(island.left() + 56.0, island.center().y), Vec2::splat(22.0)));
         let pointer_on_play = play_btn_rect.is_some_and(|r| ctx.pointer_latest_pos().is_some_and(|p| r.contains(p)));
         if notch_visible
             && matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Order)
@@ -3559,6 +3559,8 @@ fn draw_liquid_glass_notch(
     glow: f32,
     master_peak: f32,
 ) {
+    use eframe::egui::epaint::{Mesh, Vertex, WHITE_UV};
+
     let br = bottom_radius.min(island.height() * 0.5).min(island.width() * 0.5).max(0.0);
     let r = br.round().clamp(0.0, 255.0) as u8;
     let rounding = CornerRadius { nw: 0, ne: 0, sw: r, se: r };
@@ -3568,7 +3570,8 @@ fn draw_liquid_glass_notch(
         Shadow { offset: [0, 0], blur: 26, spread: 1, color: fade(accent, glow * 0.55) }.as_shape(island, rounding),
     );
     painter.add(
-        Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(110) }.as_shape(island, rounding),
+        Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(110) }
+            .as_shape(island, rounding),
     );
     painter.rect_filled(island, rounding, GLASS_BG);
 
