@@ -52,8 +52,7 @@ impl Pet {
     }
 }
 
-/// O que aparece na pílula (sem música) e na pílula do modo jogo. O painel
-/// aberto sempre mostra tudo.
+/// O que aparece na pílula (sem música) e na barra. O painel aberto sempre mostra tudo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
     pub temp: TempChoice,
@@ -64,6 +63,8 @@ pub struct Settings {
     pub show_temp: bool,
     /// Clima ao lado do relógio (o painel aberto sempre tem a página do clima).
     pub weather: bool,
+    /// Esconde o notch no topo e mostra ao passar o mouse (falso = sempre visível).
+    pub auto_hide: bool,
 }
 
 impl Default for Settings {
@@ -77,6 +78,7 @@ impl Default for Settings {
             ram: true,
             show_temp: false,
             weather: true,
+            auto_hide: true,
         }
     }
 }
@@ -96,7 +98,13 @@ impl Settings {
             .filter_map(|(on, name)| on.then_some(name))
             .collect();
         let weather = if self.weather { "on" } else { "off" };
-        format!("temp={};show={};pet={};weather={weather}", self.temp.key(), shown.join(","), self.pet.key())
+        let autohide = if self.auto_hide { "on" } else { "off" };
+        format!(
+            "temp={};show={};pet={};weather={weather};autohide={autohide}",
+            self.temp.key(),
+            shown.join(","),
+            self.pet.key()
+        )
     }
 
     /// Lê o texto guardado. O que não for entendido fica no padrão.
@@ -116,6 +124,7 @@ impl Settings {
                 }
                 // Escolhas guardadas antes do clima existir não têm esta parte: fica ligado.
                 Some(("weather", value)) => settings.weather = value.trim() != "off",
+                Some(("autohide", value)) => settings.auto_hide = value.trim() != "off",
                 Some(("show", value)) => {
                     let names: Vec<&str> = value.split(',').map(str::trim).collect();
                     settings.cpu = names.contains(&"cpu");
@@ -214,11 +223,13 @@ mod tests {
             ram: true,
             show_temp: true,
             weather: false,
+            auto_hide: false,
         };
-        assert_eq!(settings.to_text(), "temp=gpu;show=cpu,ram,temp;pet=robot;weather=off");
+        assert_eq!(settings.to_text(), "temp=gpu;show=cpu,ram,temp;pet=robot;weather=off;autohide=off");
         assert_eq!(Settings::parse(&settings.to_text()), settings);
-        // Guardado antes do clima existir: o clima aparece.
-        assert!(Settings::parse("temp=gpu;show=cpu;pet=bars").weather);
+        // Guardado antes do clima e do autohide existirem: ficam ligados.
+        let legacy = Settings::parse("temp=gpu;show=cpu;pet=bars");
+        assert!(legacy.weather && legacy.auto_hide);
     }
 
     #[test]

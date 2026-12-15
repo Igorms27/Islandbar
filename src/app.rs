@@ -47,7 +47,7 @@ const MAX_STRIP_BATTERIES: usize = 6;
 /// Pílula lateral do pedido do iFood.
 const ORDER_PILL_HEIGHT: f32 = 30.0;
 const ORDER_PILL_GAP: f32 = 8.0;
-const WELCOME_SIZE: Vec2 = vec2(400.0, 434.0);
+const WELCOME_SIZE: Vec2 = vec2(400.0, 468.0);
 const MAX_APPS: usize = 7;
 /// Fileira de botões para escolher a saída de som ou o microfone.
 const DEVICE_ROW_HEIGHT: f32 = 32.0;
@@ -344,6 +344,7 @@ impl IslandApp {
         // desenhar) ou o vigia do mouse (o cursor chegou na ilha).
         // (Com um atraso mínimo ela desenha um quadro só; um pedido "para
         // já" sempre rende dois.)
+        let settings = Settings::load();
         let pinned = std::env::var_os("ISLANDBAR_MODE").is_some();
         let wake = |ctx: egui::Context| move || ctx.request_repaint_after(Duration::from_millis(1));
         platform::watch_cursor(wake(cc.egui_ctx.clone()));
@@ -360,10 +361,10 @@ impl IslandApp {
             hud: Spring::smooth(0.0),
             welcome: Spring::smooth(0.0),
             autostart: platform::autostart_enabled(),
-            settings: Settings::load(),
+            settings,
             sent_stats: None,
             hover: Spring::smooth(0.0),
-            reveal: Spring::bouncy(if mode == Mode::Collapsed && !pinned { 0.0 } else { 1.0 }),
+            reveal: Spring::bouncy(if mode == Mode::Collapsed && !pinned && settings.auto_hide { 0.0 } else { 1.0 }),
             hide_timer: 0.0,
             order: Spring::bouncy(0.0),
             order_width: Spring::bouncy(160.0),
@@ -662,8 +663,11 @@ impl eframe::App for IslandApp {
         let (w, h) = (self.width.value.max(8.0), self.height.value.max(8.0));
         let middle = ui.max_rect().center().x;
 
-        let force_visible =
-            self.pinned || !matches!(self.mode, Mode::Collapsed) || self.water.showing() || self.notice_timer > 0.0;
+        let force_visible = self.pinned
+            || !self.settings.auto_hide
+            || !matches!(self.mode, Mode::Collapsed)
+            || self.water.showing()
+            || self.notice_timer > 0.0;
         let trigger_w = self.width.target.max(260.0);
         let trigger = Rect::from_min_size(pos2(middle - trigger_w / 2.0, 0.0), vec2(trigger_w, TOP_TRIGGER_HEIGHT));
 
@@ -2606,8 +2610,21 @@ impl IslandApp {
         let knob = pos2(switch.left() + 11.0 + 22.0 * on, switch.center().y);
         p.circle_filled(knob, 8.0, fade(Color32::WHITE, a));
 
+        // Comportamento no topo: escondido (aparece com o mouse) ou sempre visível.
+        let cy = top + 98.0;
+        p.text(pos2(left, cy), Align2::LEFT_CENTER, "Notch no topo", FontId::proportional(14.0), fade(pal.text, a));
+        let (mode_w, mode_gap) = (104.0, 6.0);
+        for (i, (label, auto_hide)) in [("Com o mouse", true), ("Sempre visível", false)].into_iter().enumerate() {
+            let x = right - (2 - i) as f32 * mode_w - (1 - i) as f32 * mode_gap;
+            let chip = Rect::from_min_size(pos2(x, cy - 13.0), vec2(mode_w, 26.0));
+            let chosen = self.settings.auto_hide == auto_hide;
+            if choice_chip(ui, p, ("autohide", i), chip, label, None, chosen, pal, a, interactive) {
+                self.settings.auto_hide = auto_hide;
+            }
+        }
+
         // O que aparece no notch recolhido: cada botão liga/desliga.
-        let cy = top + 100.0;
+        let cy = top + 134.0;
         p.text(pos2(left, cy), Align2::LEFT_CENTER, "Mostrar na ilha", FontId::proportional(14.0), fade(pal.text, a));
         let (chip_width, chip_gap) = (46.0, 5.0);
         let shows = [
@@ -2636,7 +2653,7 @@ impl IslandApp {
         }
 
         // O pet: cada botão mostra ele se mexendo (o cartão já desenha a toda velocidade).
-        let cy = top + 134.0;
+        let cy = top + 168.0;
         p.text(pos2(left, cy), Align2::LEFT_CENTER, "Pet", FontId::proportional(14.0), fade(pal.text, a));
         let (pet_width, pet_gap) = (96.0, 6.0);
         let pose = pet::gesture(ui.input(|i| i.time));
@@ -2662,7 +2679,7 @@ impl IslandApp {
         // De qual sensor vem a temperatura. Cada botão mostra o valor de agora,
         // para dar para ver qual é qual (o PC pode não ter algum: "n/d").
         p.text(
-            pos2(left, top + 164.0),
+            pos2(left, top + 198.0),
             Align2::LEFT_CENTER,
             "Temperatura",
             FontId::proportional(14.0),
@@ -2672,7 +2689,7 @@ impl IslandApp {
         let column = (right - left - 8.0) / 2.0;
         for (i, choice) in TempChoice::ALL.into_iter().enumerate() {
             let (col, line) = ((i % 2) as f32, (i / 2) as f32);
-            let corner = pos2(left + col * (column + 8.0), top + 180.0 + line * 34.0);
+            let corner = pos2(left + col * (column + 8.0), top + 214.0 + line * 34.0);
             let chip = Rect::from_min_size(corner, vec2(column, 28.0));
             let name = match choice {
                 TempChoice::Auto => "Automática",
@@ -2688,7 +2705,7 @@ impl IslandApp {
         }
 
         // Clima: a cidade encontrada e de onde veio (só um aviso, não dá para clicar).
-        let cy = top + 264.0;
+        let cy = top + 298.0;
         p.text(pos2(left, cy), Align2::LEFT_CENTER, "Clima", FontId::proportional(14.0), fade(pal.text, a));
         let chip = Rect::from_min_max(pos2(right - 230.0, cy - 13.0), pos2(right, cy + 13.0));
         let found = weather::current();
@@ -2707,7 +2724,7 @@ impl IslandApp {
         choice_chip(ui, p, ("weather", 0), chip, city, value, found.is_some(), pal, a, false);
         text_fit(
             p,
-            pos2(left, top + 289.0),
+            pos2(left, top + 323.0),
             Align2::LEFT_CENTER,
             "Pela localização do Windows ou, se ela estiver desligada, pela internet.",
             11.0,
@@ -2716,7 +2733,7 @@ impl IslandApp {
         );
 
         // Pedidos do iFood: prepara a extensão do navegador e abre a pasta dela.
-        let cy = top + 318.0;
+        let cy = top + 352.0;
         p.text(pos2(left, cy), Align2::LEFT_CENTER, "Pedidos do iFood", FontId::proportional(14.0), fade(pal.text, a));
         let chip = Rect::from_min_max(pos2(right - 150.0, cy - 13.0), pos2(right, cy + 13.0));
         // Já instalada: o botão vira só um aviso (não dá para clicar).
@@ -2745,7 +2762,7 @@ impl IslandApp {
             &["Com a extensão no navegador, uma pílula ao lado da ilha", "mostra o andamento do seu pedido do iFood."]
         };
         for (i, line) in hint.iter().enumerate() {
-            let y = top + 343.0 + i as f32 * 15.0;
+            let y = top + 377.0 + i as f32 * 15.0;
             text_fit(p, pos2(left, y), Align2::LEFT_CENTER, line, 11.0, fade(pal.text_dim, a), right - left);
         }
 

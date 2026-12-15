@@ -24,9 +24,9 @@ use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
 use windows::Win32::Media::Audio::{
-    eCapture, eCommunications, eConsole, eMultimedia, eRender, AudioSessionStateExpired, EDataFlow,
-    IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, ISimpleAudioVolume,
-    MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
+    eCapture, eCommunications, eConsole, eMultimedia, eRender, AudioSessionStateActive, AudioSessionStateExpired,
+    EDataFlow, IAudioSessionControl, IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
+    ISimpleAudioVolume, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
 };
 use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
 use windows::Win32::System::Com::{
@@ -66,9 +66,10 @@ const SOUND_LINGER: Duration = Duration::from_millis(1500);
 /// Diferença de volume que conta como mudança (a mesma que a interface usa).
 const VOLUME_STEP: f32 = 0.004;
 
-/// Um fluxo de áudio de um processo. Um app pode ter vários (ex.: Chrome).
+/// Um fluxo de áudio de um processo. Um app pode ter vários (ex.: Chrome, Discord).
 struct Stream {
     name: String,
+    control: IAudioSessionControl,
     volume: ISimpleAudioVolume,
     meter: IAudioMeterInformation,
 }
@@ -404,7 +405,7 @@ unsafe fn list_streams(device: &IMMDevice, names: &mut HashMap<u32, String>) -> 
         else {
             continue;
         };
-        streams.push(Stream { name, volume, meter });
+        streams.push(Stream { name, control, volume, meter });
     }
     // Esquece os programas que fecharam: o Windows reaproveita os números
     // (PIDs), e um nome antigo acabaria aparecendo em outro programa.
@@ -421,21 +422,35 @@ unsafe fn read_master(audio: &Audio) -> Result<(f32, bool, f32)> {
 }
 
 unsafe fn read_sessions(audio: &Audio) -> Vec<Session> {
-    let mut sessions: Vec<Session> = Vec::new();
+    let mut grouped: HashMap<String, Vec<(bool, f32, bool, f32)>> = HashMap::new();
     for stream in &audio.streams {
+        let active = stream.control.GetState() == Ok(AudioSessionStateActive);
         let volume = stream.volume.GetMasterVolume().unwrap_or(0.0);
         let muted = stream.volume.GetMute().map(|b| b.as_bool()).unwrap_or(false);
         let peak = stream.meter.GetPeakValue().unwrap_or(0.0);
-        // Junta os vários fluxos do mesmo app em uma linha só.
-        match sessions.iter_mut().find(|s| s.name == stream.name) {
-            Some(s) => {
-                s.volume = s.volume.max(volume);
-                s.muted &= muted;
-                s.peak = s.peak.max(peak);
-            }
-            None => sessions.push(Session { name: stream.name.clone(), volume, muted, peak }),
-        }
+        grouped.entry(stream.name.clone()).or_default().push((active, volume, muted, peak));
     }
+
+    // Apps como o Discord criam múltiplos fluxos (voz, notificações, Electron) onde
+    // um fluxo novo ou ocioso pode ficar em 100% enquanto o fluxo real está mais
+    // baixo. Priorizamos o fluxo ativo com áudio e, sem ele, o menor volume.
+    let mut sessions: Vec<Session> = grouped
+        .into_iter()
+        .map(|(name, list)| {
+            let peak = list.iter().map(|s| s.3).reduce(f32::max).unwrap_or(0.0);
+            let has_active = list.iter().any(|s| s.0);
+            let playing_active = list.iter().filter(|s| s.0 && s.3 > SOUND).max_by(|a, b| a.3.total_cmp(&b.3));
+            let volume = if let Some((_, vol, _, _)) = playing_active {
+                *vol
+            } else if has_active {
+                list.iter().filter(|s| s.0).map(|s| s.1).reduce(f32::min).unwrap_or(0.0)
+            } else {
+                list.iter().map(|s| s.1).reduce(f32::min).unwrap_or(0.0)
+            };
+            let muted = if has_active { list.iter().filter(|s| s.0).all(|s| s.2) } else { list.iter().all(|s| s.2) };
+            Session { name, volume, muted, peak }
+        })
+        .collect();
     sessions.sort_by_cached_key(|s| s.name.to_lowercase());
     sessions
 }
