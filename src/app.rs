@@ -3,8 +3,9 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use eframe::egui::epaint::{Mesh, Shadow, Vertex, WHITE_UV};
 use eframe::egui::{
-    self, ecolor::Hsva, epaint::Shadow, pos2, vec2, Align2, Color32, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke,
+    self, ecolor::Hsva, pos2, vec2, Align2, Color32, CornerRadius, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke,
     StrokeKind, Ui, Vec2,
 };
 
@@ -24,8 +25,11 @@ use crate::weather::{self, Detail, Weather};
 /// isso, encolhe para caber na tela).
 pub const WINDOW_SIZE: [f32; 2] = [1240.0, 640.0];
 
-const TOP_MARGIN: f32 = 10.0;
-const PILL_HEIGHT: f32 = 34.0;
+const TOP_MARGIN: f32 = 0.0;
+const PILL_HEIGHT: f32 = 38.0;
+const NOTCH_EAR_RADIUS: f32 = 12.0;
+const TOP_TRIGGER_HEIGHT: f32 = 8.0;
+const HIDE_SECONDS: f32 = 0.25;
 const HUD_SIZE: Vec2 = vec2(300.0, 42.0);
 const BATTERY_HUD_SIZE: Vec2 = vec2(320.0, 42.0);
 const EXPANDED_WIDTH: f32 = 420.0;
@@ -103,6 +107,10 @@ const SOUND: f32 = 0.005;
 const TRIM_AFTER: Duration = Duration::from_secs(30);
 
 const ISLAND: Color32 = Color32::from_rgb(9, 9, 11);
+const GLASS_BG: Color32 = Color32::from_rgba_unmultiplied(12, 13, 18, 224);
+const GLASS_HOVER: Color32 = Color32::from_rgba_unmultiplied(24, 26, 34, 232);
+const GLASS_HIGHLIGHT: Color32 = Color32::from_rgba_unmultiplied(255, 255, 255, 18);
+const GLASS_BORDER: Color32 = Color32::from_rgba_unmultiplied(255, 255, 255, 42);
 /// Vermelho da pílula do pedido (cor de comida/entrega).
 const FOOD: Color32 = Color32::from_rgb(234, 29, 44);
 /// Previsão de entrega que já passou.
@@ -154,6 +162,10 @@ pub struct IslandApp {
     sent_stats: Option<(Settings, bool)>,
     /// 0..1, mouse em cima da ilha.
     hover: Spring,
+    /// 0 = escondido acima do topo, 1 = notch visível.
+    reveal: Spring,
+    /// Tempo com o mouse fora antes de recolher o notch.
+    hide_timer: f32,
     /// 0 = sem jogo, 1 = pílula do modo jogo aberta.
     game: Spring,
     game_width: Spring,
@@ -276,6 +288,7 @@ impl IslandApp {
         // desenhar) ou o vigia do mouse (o cursor chegou na ilha).
         // (Com um atraso mínimo ela desenha um quadro só; um pedido "para
         // já" sempre rende dois.)
+        let pinned = std::env::var_os("ISLANDBAR_MODE").is_some();
         let wake = |ctx: egui::Context| move || ctx.request_repaint_after(Duration::from_millis(1));
         platform::watch_cursor(wake(cc.egui_ctx.clone()));
         delivery::start(wake(cc.egui_ctx.clone()));
@@ -294,6 +307,8 @@ impl IslandApp {
             settings: Settings::load(),
             sent_stats: None,
             hover: Spring::smooth(0.0),
+            reveal: Spring::bouncy(if mode == Mode::Collapsed && !pinned { 0.0 } else { 1.0 }),
+            hide_timer: 0.0,
             game: Spring::bouncy(0.0),
             game_width: Spring::bouncy(120.0),
             last_game: None,
@@ -352,7 +367,7 @@ impl IslandApp {
             panel_open: false,
             last_busy: Instant::now(),
             trimmed: false,
-            pinned: std::env::var_os("ISLANDBAR_MODE").is_some(),
+            pinned,
             debug_bg: std::env::var_os("ISLANDBAR_DEBUG_BG").is_some(),
         }
     }
@@ -372,22 +387,27 @@ impl IslandApp {
         }
     }
 
-    /// O mouse está em cima da ilha (ou da pílula do pedido / balão do pet)?
+    /// O mouse está na faixa superior do gatilho ou em cima de uma parte visível da ilha?
     fn cursor_inside(
         &self,
         ctx: &egui::Context,
-        island: Rect,
+        trigger: Rect,
+        island: Option<Rect>,
         order_area: Option<Rect>,
         water_area: Option<Rect>,
     ) -> bool {
+        let contains = |p: Pos2| {
+            trigger.contains(p)
+                || [island, order_area, water_area].into_iter().flatten().any(|r| r.expand(6.0).contains(p))
+        };
+
         #[cfg(windows)]
         {
-            // O vigia do mouse confere um retângulo só: o que cobre todas as peças visíveis.
-            let mut hit = island;
-            for r in [order_area, water_area].into_iter().flatten() {
-                hit = hit.union(r);
-            }
-            let hit = hit.expand(6.0);
+            // O vigia do mouse confere um retângulo só: o gatilho no topo mais as peças visíveis.
+            let hit = [island, order_area, water_area]
+                .into_iter()
+                .flatten()
+                .fold(trigger, |acc, r| acc.union(r.expand(6.0)));
 
             let inner = ctx.input(|i| i.viewport().inner_rect);
             if let Some(inner) = inner {
@@ -401,18 +421,13 @@ impl IslandApp {
                 }
                 if let Some((x, y)) = platform::cursor_pos() {
                     let pos = pos2(x as f32 / scale, y as f32 / scale) - inner.min.to_vec2();
-                    return [Some(island), order_area, water_area]
-                        .into_iter()
-                        .flatten()
-                        .any(|r| r.expand(6.0).contains(pos));
+                    return contains(pos);
                 }
                 return false;
             }
         }
 
-        ctx.pointer_latest_pos().is_some_and(|p| {
-            [Some(island), order_area, water_area].into_iter().flatten().any(|r| r.expand(6.0).contains(p))
-        })
+        ctx.pointer_latest_pos().is_some_and(contains)
     }
 
     fn target_size(&self, snap: &Snapshot, strip_len: usize) -> Vec2 {
@@ -424,6 +439,9 @@ impl IslandApp {
                 let stats = snap.media.is_none() && snap.game.is_none() && self.notice_timer <= 0.0;
                 let shown = if stats { self.pill_stats(&snap.system).len() as f32 } else { 0.0 };
                 let mut width = (150.0 + 50.0 * shown).max(250.0);
+                if snap.media.is_some() {
+                    width += 26.0; // botão rápido de Play/Pause
+                }
                 if self.alarm.counting() {
                     width += 56.0; // sininho + tempo restante
                 }
@@ -585,7 +603,7 @@ impl eframe::App for IslandApp {
             .then(|| battery::match_panel_batteries(&batteries, &snap.outputs, &snap.inputs));
         let strip_len = panel_bat.as_ref().map_or(0, |b| b.strip.len());
 
-        // --- Geometria atual da ilha ---
+        // --- Geometria atual do notch + Auto-Hide ---
         let size = self.target_size(&snap, strip_len);
         self.width.target = size.x;
         self.height.target = size.y;
@@ -593,21 +611,48 @@ impl eframe::App for IslandApp {
         self.height.update(dt);
         let (w, h) = (self.width.value.max(8.0), self.height.value.max(8.0));
         let middle = ui.max_rect().center().x;
-        let island = Rect::from_min_size(pos2(middle - w / 2.0, TOP_MARGIN), vec2(w, h));
-        let radius = (h / 2.0).min(26.0);
+
+        let force_visible =
+            self.pinned || !matches!(self.mode, Mode::Collapsed) || self.water.showing() || self.notice_timer > 0.0;
+        let trigger_w = self.width.target.max(260.0);
+        let trigger = Rect::from_min_size(pos2(middle - trigger_w / 2.0, 0.0), vec2(trigger_w, TOP_TRIGGER_HEIGHT));
+
+        let pointer_down = ctx.input(|i| i.pointer.any_down());
+        let prev_visible = self.reveal.value > 0.05 || force_visible;
+        let prev_island = prev_visible.then(|| notch_rect(middle, w, h, self.reveal.value));
+        // A pílula (ou janela) do pedido e o balão do pet também contam quando o notch está visível.
+        let order_area = prev_visible
+            .then_some(self.order_rect)
+            .flatten()
+            .filter(|_| matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Expanded | Mode::Order));
+        let water_area = prev_visible
+            .then_some(self.water_rect)
+            .flatten()
+            .filter(|_| self.water.showing() && self.mode == Mode::Collapsed);
+        let hovered = self.cursor_inside(&ctx, trigger, prev_island, order_area, water_area);
+
+        if force_visible || hovered || pointer_down {
+            self.hide_timer = 0.0;
+            self.reveal.target = 1.0;
+        } else {
+            self.hide_timer += dt;
+            if self.hide_timer >= HIDE_SECONDS {
+                self.reveal.target = 0.0;
+            }
+        }
+        self.reveal.update(dt);
+
+        let island = notch_rect(middle, w, h, self.reveal.value);
+        let notch_visible = self.reveal.value > 0.05;
+        let radius = if self.mode == Mode::Collapsed { (h * 0.42).min(16.0) } else { (h / 2.0).min(24.0) };
 
         // --- Mouse e troca de estados ---
-        let pointer_down = ctx.input(|i| i.pointer.any_down());
-        // A pílula (ou janela) do pedido e o balão do pet também contam como "em cima da ilha".
-        let order_area =
-            self.order_rect.filter(|_| matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Expanded | Mode::Order));
-        let water_area = self.water_rect.filter(|_| self.water.showing() && self.mode == Mode::Collapsed);
-        let hovered = self.cursor_inside(&ctx, island, order_area, water_area);
         // Ctrl com o mouse em cima: a ilha sai da frente (some e deixa os
         // cliques passarem) até o mouse sair de cima. Dá para soltar o Ctrl e
         // clicar normalmente no que estava atrás.
-        let can_ghost =
-            matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Expanded | Mode::Order) && self.editing.is_none();
+        let can_ghost = notch_visible
+            && matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Expanded | Mode::Order)
+            && self.editing.is_none();
         if hovered && can_ghost && !self.ghost && platform::ctrl_over_island() {
             self.ghost = true;
             platform::set_ghost(true);
@@ -616,8 +661,8 @@ impl eframe::App for IslandApp {
             platform::set_ghost(false);
         }
         let hovered = hovered && !self.ghost;
-        // Fora da ilha, os cliques atravessam a janela e vão para o app de baixo.
-        platform::sync_window(frame, (!hovered && !pointer_down) || self.ghost);
+        // Fora do notch (ou quando ele está recolhido), os cliques atravessam a janela.
+        platform::sync_window(frame, (!hovered && !pointer_down) || self.ghost || !notch_visible);
 
         // Enquanto os cliques atravessam a janela, ela não recebe a posição do
         // mouse. Se o cursor já está sobre a ilha mas a interface ainda não
@@ -626,9 +671,13 @@ impl eframe::App for IslandApp {
         // Windows avisa a janela da posição nova e o clique passa a valer.
         self.nudge_cooldown = (self.nudge_cooldown - dt).max(0.0);
         let pointer_known = ctx.pointer_latest_pos().is_some_and(|p| {
-            [Some(island), order_area, water_area].into_iter().flatten().any(|r| r.expand(8.0).contains(p))
+            trigger.contains(p)
+                || [notch_visible.then_some(island), order_area, water_area]
+                    .into_iter()
+                    .flatten()
+                    .any(|r| r.expand(8.0).contains(p))
         });
-        if cfg!(windows) && hovered && !pointer_known && self.nudge_cooldown == 0.0 {
+        if cfg!(windows) && hovered && notch_visible && !pointer_known && self.nudge_cooldown == 0.0 {
             self.nudge_step = -self.nudge_step;
             platform::nudge_cursor(self.nudge_step);
             self.nudge_cooldown = 0.08;
@@ -636,8 +685,10 @@ impl eframe::App for IslandApp {
 
         // Diagnóstico (ISLANDBAR_DEBUG_UI=1): registra quando o estado do mouse muda.
         if self.debug_ui {
-            let state =
-                format!("mode={:?} hovered={hovered} down={pointer_down} pointer_known={pointer_known}", self.mode);
+            let state = format!(
+                "mode={:?} hovered={hovered} reveal={:.2} down={pointer_down} pointer_known={pointer_known}",
+                self.mode, self.reveal.value
+            );
             if state != self.debug_last {
                 crate::perf::line(format!("ui: {state}"));
                 self.debug_last = state;
@@ -677,7 +728,19 @@ impl eframe::App for IslandApp {
 
         let pointer_on_order = order_area.is_some_and(|r| ctx.pointer_latest_pos().is_some_and(|p| r.contains(p)));
         let pointer_on_water = water_area.is_some_and(|r| ctx.pointer_latest_pos().is_some_and(|p| r.contains(p)));
-        if matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Order) && !pointer_on_order && !pointer_on_water {
+        let play_btn_rect = (snap.media.is_some()
+            && self.mode == Mode::Collapsed
+            && notch_visible
+            && !self.ghost
+            && self.hud.value < 0.25)
+            .then(|| Rect::from_center_size(pos2(island.left() + 56.0, island.center().y), Vec2::splat(22.0)));
+        let pointer_on_play = play_btn_rect.is_some_and(|r| ctx.pointer_latest_pos().is_some_and(|p| r.contains(p)));
+        if notch_visible
+            && matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Order)
+            && !pointer_on_order
+            && !pointer_on_water
+            && !pointer_on_play
+        {
             let click = ui.interact(island, ui.scope_id().with("island"), Sense::click());
             if click.clicked() {
                 self.mode = Mode::Expanded;
@@ -784,59 +847,53 @@ impl eframe::App for IslandApp {
 
         // --- Desenho ---
         let accent = accent_color(time);
-        let mut painter = ui.painter().clone();
-        // Saindo da frente (Ctrl): tudo vai sumindo junto.
-        painter.set_opacity(1.0 - smoothstep(self.ghost_fade.value));
+        let reveal_alpha = smoothstep(self.reveal.value);
+        let mut order_highlight = false;
+        if reveal_alpha > 0.01 {
+            let mut painter = ui.painter().clone();
+            // Saindo da frente (Ctrl) ou escondido no topo: tudo vai sumindo junto.
+            painter.set_opacity((1.0 - smoothstep(self.ghost_fade.value)) * reveal_alpha);
 
-        // Brilho colorido que pulsa com o som.
-        let glow = (0.10 + self.master_peak * 0.9 + self.hover.value * 0.15).min(1.0);
-        painter.add(
-            Shadow { offset: [0, 0], blur: 26, spread: 1, color: fade(accent, glow * 0.55) }.as_shape(island, radius),
-        );
-        painter.add(
-            Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(110) }
-                .as_shape(island, radius),
-        );
-        painter.rect_filled(island, radius, ISLAND);
-        painter.rect_stroke(
-            island,
-            radius,
-            Stroke::new(1.0, fade(accent, 0.18 + self.master_peak * 0.5)),
-            StrokeKind::Inside,
-        );
+            let glow = (0.10 + self.master_peak * 0.9 + self.hover.value * 0.15).min(1.0);
+            draw_liquid_glass_notch(&painter, island, radius, accent, glow, self.master_peak);
 
-        self.draw_game_pill(&painter, island, &snap, accent, dt);
+            self.draw_game_pill(&painter, island, &snap, accent, dt);
 
-        let content = painter.with_clip_rect(island.shrink(1.0));
-        let open = smoothstep(self.open.value);
-        let hud = smoothstep(self.hud.value);
+            let content = painter.with_clip_rect(island.shrink(1.0));
+            let open = smoothstep(self.open.value);
+            let hud = smoothstep(self.hud.value);
 
-        let welcome = smoothstep(self.welcome.value);
-        let ring = smoothstep(self.ring.value);
-        let pill_alpha = (1.0 - open * 2.0).clamp(0.0, 1.0)
-            * (1.0 - hud)
-            * (1.0 - welcome * 2.0).max(0.0)
-            * (1.0 - ring * 2.0).max(0.0);
-        if pill_alpha > 0.01 {
-            self.draw_pill(&content, island, &snap, accent, pill_alpha, water_speaking, time);
-        }
-        if hud > 0.01 && open < 0.5 {
-            self.draw_hud(&content, island, &snap, accent, hud * (1.0 - open * 2.0));
-        }
-        if welcome > 0.01 {
-            self.draw_welcome(ui, &content, island, &snap, accent);
-        }
-        if open > 0.01 {
-            if let Some(panel_bat) = panel_bat.as_ref() {
-                self.draw_panel(ui, &content, island, &snap, panel_bat, accent);
+            let welcome = smoothstep(self.welcome.value);
+            let ring = smoothstep(self.ring.value);
+            let pill_alpha = (1.0 - open * 2.0).clamp(0.0, 1.0)
+                * (1.0 - hud)
+                * (1.0 - welcome * 2.0).max(0.0)
+                * (1.0 - ring * 2.0).max(0.0);
+            if pill_alpha > 0.01 {
+                let active = self.mode == Mode::Collapsed && notch_visible && !self.ghost && pill_alpha > 0.5;
+                self.draw_pill(ui, &content, island, &snap, accent, pill_alpha, water_speaking, time, active);
             }
-        }
-        if ring > 0.01 {
-            self.draw_ringing(ui, &content, island, accent, ring, time);
-        }
+            if hud > 0.01 && open < 0.5 {
+                self.draw_hud(&content, island, &snap, accent, hud * (1.0 - open * 2.0));
+            }
+            if welcome > 0.01 {
+                self.draw_welcome(ui, &content, island, &snap, accent);
+            }
+            if open > 0.01 {
+                if let Some(panel_bat) = panel_bat.as_ref() {
+                    self.draw_panel(ui, &content, island, &snap, panel_bat, accent);
+                }
+            }
+            if ring > 0.01 {
+                self.draw_ringing(ui, &content, island, accent, ring, time);
+            }
 
-        let order_highlight = self.draw_order_pill(ui, &painter, island, current_order.as_ref(), accent, now, time, dt);
-        self.draw_water_bubble(&painter, island);
+            order_highlight = self.draw_order_pill(ui, &painter, island, current_order.as_ref(), accent, now, time, dt);
+            self.draw_water_bubble(&painter, island);
+        } else {
+            self.order_rect = None;
+            self.water_rect = None;
+        }
 
         // --- Quando redesenhar ---
         let springs = [
@@ -845,6 +902,7 @@ impl eframe::App for IslandApp {
             &self.open,
             &self.hud,
             &self.hover,
+            &self.reveal,
             &self.welcome,
             &self.game,
             &self.game_width,
@@ -862,11 +920,16 @@ impl eframe::App for IslandApp {
         let busy = animating || pointer_down || !matches!(self.mode, Mode::Collapsed | Mode::Ringing);
         // Enquanto o som toca, o sininho balança.
         let swinging = self.mode == Mode::Ringing && self.alarm.sounding();
-        // As barrinhas ainda estão se mexendo (ou vão começar)?
-        let dancing = level > SOUND || self.master_peak > SOUND || self.bars.iter().any(|bar| *bar > 0.01);
-        // O pet faz um gesto de tempos em tempos (só na pílula, fora do modo jogo).
-        let pet_awake =
-            self.settings.pet != Pet::Bars && self.mode == Mode::Collapsed && snap.game.is_none() && !self.ghost;
+        // Com o notch escondido, não precisa animar barrinhas nem gestos do pet.
+        let active_notch = notch_visible || self.reveal.target > 0.0;
+        let dancing =
+            active_notch && (level > SOUND || self.master_peak > SOUND || self.bars.iter().any(|bar| *bar > 0.01));
+        // O pet faz um gesto de tempos em tempos (só quando visível, fora do modo jogo).
+        let pet_awake = active_notch
+            && self.settings.pet != Pet::Bars
+            && self.mode == Mode::Collapsed
+            && snap.game.is_none()
+            && !self.ghost;
         let pet_next = pet_awake.then(|| pet::next_gesture_in(ctx.input(|i| i.time)));
         let gesturing = pet_next == Some(0.0) || (water_speaking && self.settings.pet != Pet::Bars);
 
@@ -937,10 +1000,11 @@ impl eframe::App for IslandApp {
 // ---------------------------------------------------------------------------
 
 impl IslandApp {
-    /// Pílula: barrinhas | música atual | relógio.
+    /// Pílula: barrinhas | play/pause | música atual | clima | relógio.
     #[allow(clippy::too_many_arguments)]
     fn draw_pill(
         &self,
+        ui: &mut Ui,
         p: &Painter,
         island: Rect,
         snap: &Snapshot,
@@ -948,6 +1012,7 @@ impl IslandApp {
         alpha: f32,
         water_speaking: bool,
         time: f32,
+        interactive: bool,
     ) {
         let cy = island.center().y;
         let left = island.left() + 16.0;
@@ -1013,7 +1078,19 @@ impl IslandApp {
                 clock_rect.left() - 10.0 - x,
             );
         } else if let Some(media) = &snap.media {
-            let x = left + 32.0;
+            let play_center = pos2(left + 40.0, cy);
+            let (clicked, scale) = icon_button(ui, p, "pill-play", play_center, 11.0, interactive, alpha);
+            p.circle_filled(play_center, 10.5 * scale, fade(Color32::WHITE, alpha * 0.14));
+            let icon = if media.playing { MediaIcon::Pause } else { MediaIcon::Play };
+            draw_media_icon(p, play_center, 4.8 * scale, icon, fade(TEXT, alpha));
+            if interactive && ui.rect_contains_pointer(Rect::from_center_size(play_center, Vec2::splat(22.0))) {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if clicked {
+                self.backend.send(Command::PlayPause);
+            }
+
+            let x = left + 58.0;
             let max_width = clock_rect.left() - 10.0 - x;
             let color = if media.playing { TEXT } else { TEXT_DIM };
             text_fit(p, pos2(x, cy), Align2::LEFT_CENTER, &media.title, 12.5, fade(color, alpha), max_width);
@@ -1952,7 +2029,7 @@ impl IslandApp {
         let left = island.right() + GAME_PILL_GAP * grow.min(1.0);
         let max_w = (painter.clip_rect().right() - left - 10.0).max(0.0);
         let size = vec2((self.game_width.value * grow.min(1.15)).min(max_w), GAME_PILL_HEIGHT * grow.clamp(0.0, 1.0));
-        let center_y = TOP_MARGIN + PILL_HEIGHT / 2.0;
+        let center_y = island.top() + PILL_HEIGHT / 2.0;
         let rect = Rect::from_min_size(pos2(left, center_y - size.y / 2.0), size);
         let radius = size.y / 2.0;
         let alpha = smoothstep((grow - 0.55) / 0.45);
@@ -1966,8 +2043,8 @@ impl IslandApp {
             }
             .as_shape(rect, radius),
         );
-        painter.rect_filled(rect, radius, ISLAND);
-        painter.rect_stroke(rect, radius, Stroke::new(1.0, fade(accent, 0.18)), StrokeKind::Inside);
+        painter.rect_filled(rect, radius, GLASS_BG);
+        painter.rect_stroke(rect, radius, Stroke::new(1.0, fade(accent, 0.22)), StrokeKind::Inside);
 
         let clipped = painter.with_clip_rect(rect.shrink(1.0));
         let mut x = rect.left() + padding;
@@ -2085,8 +2162,8 @@ impl IslandApp {
         );
         let right = island.left() - GAME_PILL_GAP * grow.min(1.0);
         let left = (right - size.x).max(12.0);
-        let pill_top = TOP_MARGIN + (PILL_HEIGHT - GAME_PILL_HEIGHT) / 2.0;
-        let top = pill_top + (TOP_MARGIN - pill_top) * open;
+        let pill_top = island.top() + (PILL_HEIGHT - GAME_PILL_HEIGHT) / 2.0;
+        let top = pill_top + (island.top() + 6.0 * open - pill_top) * open;
         let rect = Rect::from_min_size(pos2(left, top), size);
         if visible {
             self.order_rect = Some(rect);
@@ -2094,7 +2171,7 @@ impl IslandApp {
         let radius = (size.y / 2.0).min(26.0);
         let pill_alpha = smoothstep((grow - 0.55) / 0.45) * (1.0 - open * 2.0).clamp(0.0, 1.0);
 
-        // O mesmo visual da ilha: fundo escuro, borda discreta e sombra.
+        // O mesmo visual Liquid Glass do notch: fundo translúcido, borda sutil e sombra.
         painter.add(
             Shadow {
                 offset: [0, (4.0 + 2.0 * open).round() as i8],
@@ -2104,9 +2181,9 @@ impl IslandApp {
             }
             .as_shape(rect, radius),
         );
-        let fill = if self.order_hovered && self.mode != Mode::Order { Color32::from_rgb(22, 22, 26) } else { ISLAND };
+        let fill = if self.order_hovered && self.mode != Mode::Order { GLASS_HOVER } else { GLASS_BG };
         painter.rect_filled(rect, radius, fill);
-        painter.rect_stroke(rect, radius, Stroke::new(1.0, fade(accent, 0.18)), StrokeKind::Inside);
+        painter.rect_stroke(rect, radius, Stroke::new(1.0, fade(accent, 0.22)), StrokeKind::Inside);
 
         let p = painter.with_clip_rect(rect.shrink(1.0));
         if pill_alpha > 0.01 {
@@ -3463,4 +3540,112 @@ fn draw_courier_pin(p: &Painter, c: Pos2, accent: Color32, a: f32, time: f32) {
     p.circle_filled(c, 7.0 + 9.0 * pulse, fade(accent, a * 0.35 * (1.0 - pulse)));
     p.circle_filled(c, 7.0, fade(accent, a));
     p.circle_stroke(c, 7.0, Stroke::new(2.0, fade(Color32::WHITE, a)));
+}
+
+/// Retângulo do notch colado ao topo da tela, animado pelo fator `reveal` (0..1+).
+fn notch_rect(middle: f32, width: f32, height: f32, reveal: f32) -> Rect {
+    let scale_x = 0.86 + 0.14 * reveal.clamp(0.0, 1.06);
+    let draw_w = (width * scale_x).max(8.0);
+    let top_y = TOP_MARGIN - height * (1.0 - reveal).max(0.0);
+    Rect::from_min_size(pos2(middle - draw_w / 2.0, top_y), vec2(draw_w, height))
+}
+
+/// Desenha o corpo Liquid Glass do notch com orelhas côncavas superiores e brilho vítreo.
+fn draw_liquid_glass_notch(
+    painter: &Painter,
+    island: Rect,
+    bottom_radius: f32,
+    accent: Color32,
+    glow: f32,
+    master_peak: f32,
+) {
+    let br = bottom_radius.min(island.height() * 0.5).min(island.width() * 0.5).max(0.0);
+    let r = br.round().clamp(0.0, 255.0) as u8;
+    let rounding = CornerRadius { nw: 0, ne: 0, sw: r, se: r };
+
+    // Brilho colorido que pulsa com o som e sombra inferior.
+    painter.add(
+        Shadow { offset: [0, 0], blur: 26, spread: 1, color: fade(accent, glow * 0.55) }.as_shape(island, rounding),
+    );
+    painter.add(
+        Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(110) }.as_shape(island, rounding),
+    );
+    painter.rect_filled(island, rounding, GLASS_BG);
+
+    // Orelhas côncavas superiores coladas à borda da tela.
+    let ear_r = NOTCH_EAR_RADIUS.min(island.height() * 0.45).max(0.0);
+    if ear_r > 0.5 {
+        let mut mesh = Mesh::default();
+        let steps = 10usize;
+        let add_ear = |mesh: &mut Mesh, corner: Pos2, center: Pos2, start_angle: f32, end_angle: f32| {
+            let base = mesh.vertices.len() as u32;
+            mesh.vertices.push(Vertex { pos: corner, uv: WHITE_UV, color: GLASS_BG });
+            for i in 0..=steps {
+                let t = start_angle + (end_angle - start_angle) * (i as f32 / steps as f32);
+                let pos = center + vec2(t.cos(), t.sin()) * ear_r;
+                mesh.vertices.push(Vertex { pos, uv: WHITE_UV, color: GLASS_BG });
+            }
+            for i in 0..steps as u32 {
+                mesh.indices.extend_from_slice(&[base, base + 1 + i, base + 2 + i]);
+            }
+        };
+        add_ear(
+            &mut mesh,
+            pos2(island.left(), island.top()),
+            pos2(island.left() - ear_r, island.top() + ear_r),
+            -std::f32::consts::FRAC_PI_2,
+            0.0,
+        );
+        add_ear(
+            &mut mesh,
+            pos2(island.right(), island.top()),
+            pos2(island.right() + ear_r, island.top() + ear_r),
+            std::f32::consts::PI,
+            1.5 * std::f32::consts::PI,
+        );
+        painter.add(Shape::mesh(mesh));
+    }
+
+    // Reflexo vítreo sutil na parte superior do vidro líquido.
+    let highlight_h = (island.height() * 0.42).min(16.0);
+    if highlight_h > 2.0 && island.width() > 4.0 {
+        let sheen =
+            Rect::from_min_size(pos2(island.left() + 1.0, island.top()), vec2(island.width() - 2.0, highlight_h));
+        painter.rect_filled(sheen, CornerRadius { nw: 0, ne: 0, sw: 8, se: 8 }, GLASS_HIGHLIGHT);
+    }
+
+    // Borda contínua seguindo orelhas, laterais e base (sem fechar no topo).
+    let border_color = GLASS_BORDER.lerp_to_gamma(fade(accent, 0.35 + master_peak * 0.45), 0.35);
+    let mut outline = Vec::with_capacity(48);
+    let ear_steps = 10usize;
+    let corner_steps = 8usize;
+    if ear_r > 0.5 {
+        let c_left = pos2(island.left() - ear_r, island.top() + ear_r);
+        for i in 0..=ear_steps {
+            let a = -std::f32::consts::FRAC_PI_2 * (1.0 - i as f32 / ear_steps as f32);
+            outline.push(c_left + vec2(a.cos(), a.sin()) * ear_r);
+        }
+    } else {
+        outline.push(pos2(island.left(), island.top()));
+    }
+    let bl = pos2(island.left() + br, island.bottom() - br);
+    for i in 0..=corner_steps {
+        let a = std::f32::consts::PI - std::f32::consts::FRAC_PI_2 * (i as f32 / corner_steps as f32);
+        outline.push(bl + vec2(a.cos(), a.sin()) * br);
+    }
+    let br_center = pos2(island.right() - br, island.bottom() - br);
+    for i in 0..=corner_steps {
+        let a = std::f32::consts::FRAC_PI_2 * (1.0 - i as f32 / corner_steps as f32);
+        outline.push(br_center + vec2(a.cos(), a.sin()) * br);
+    }
+    if ear_r > 0.5 {
+        let c_right = pos2(island.right() + ear_r, island.top() + ear_r);
+        for i in 0..=ear_steps {
+            let a = std::f32::consts::PI + std::f32::consts::FRAC_PI_2 * (i as f32 / ear_steps as f32);
+            outline.push(c_right + vec2(a.cos(), a.sin()) * ear_r);
+        }
+    } else {
+        outline.push(pos2(island.right(), island.top()));
+    }
+    painter.add(Shape::line(outline, Stroke::new(1.0, border_color)));
 }
