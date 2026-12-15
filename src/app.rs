@@ -292,13 +292,6 @@ pub struct IslandApp {
     battery_hud: Option<LowBatteryAlert>,
     /// Último contexto (painel aberto, em jogo) informado à thread de bateria.
     sent_battery_ctx: Option<(bool, bool)>,
-    /// Lembrete de 1 em 1 hora para o pet avisar de beber um copo d'água.
-    water: pet::WaterReminder,
-    /// 0..1, animação de entrada/saída do balão de mensagem do pet.
-    water_bubble: Spring,
-    /// Área do balão de mensagem no último quadro (para clique e hover).
-    water_rect: Option<Rect>,
-    water_hovered: bool,
 
     window_pos: Option<Pos2>,
     window_width: f32,
@@ -390,10 +383,6 @@ impl IslandApp {
             battery_alerts: AlertTracker::default(),
             battery_hud: None,
             sent_battery_ctx: None,
-            water: pet::WaterReminder::new(Instant::now()),
-            water_bubble: Spring::bouncy(0.0),
-            water_rect: None,
-            water_hovered: false,
             alarm: Alarm::load(),
             page: Spring::smooth(0.0),
             page_drag: None,
@@ -450,18 +439,15 @@ impl IslandApp {
         trigger: Rect,
         island: Option<Rect>,
         order_area: Option<Rect>,
-        water_area: Option<Rect>,
     ) -> bool {
         let contains = |p: Pos2| {
-            trigger.contains(p)
-                || [island, order_area, water_area].into_iter().flatten().any(|r| r.expand(6.0).contains(p))
+            trigger.contains(p) || [island, order_area].into_iter().flatten().any(|r| r.expand(6.0).contains(p))
         };
 
         #[cfg(windows)]
         {
             // O vigia do mouse confere um retângulo só: o gatilho no topo mais as peças visíveis.
-            let hit =
-                [island, order_area, water_area].into_iter().flatten().fold(trigger, |acc, r| acc.union(r.expand(6.0)));
+            let hit = [island, order_area].into_iter().flatten().fold(trigger, |acc, r| acc.union(r.expand(6.0)));
 
             let inner = ctx.input(|i| i.viewport().inner_rect);
             if let Some(inner) = inner {
@@ -663,27 +649,20 @@ impl eframe::App for IslandApp {
         let (w, h) = (self.width.value.max(8.0), self.height.value.max(8.0));
         let middle = ui.max_rect().center().x;
 
-        let force_visible = self.pinned
-            || !self.settings.auto_hide
-            || !matches!(self.mode, Mode::Collapsed)
-            || self.water.showing()
-            || self.notice_timer > 0.0;
+        let force_visible =
+            self.pinned || !self.settings.auto_hide || !matches!(self.mode, Mode::Collapsed) || self.notice_timer > 0.0;
         let trigger_w = self.width.target.max(260.0);
         let trigger = Rect::from_min_size(pos2(middle - trigger_w / 2.0, 0.0), vec2(trigger_w, TOP_TRIGGER_HEIGHT));
 
         let pointer_down = ctx.input(|i| i.pointer.any_down());
         let prev_visible = self.reveal.value > 0.05 || force_visible;
         let prev_island = prev_visible.then(|| notch_rect(middle, w, h, self.reveal.value));
-        // A pílula (ou janela) do pedido e o balão do pet também contam quando o notch está visível.
+        // A pílula (ou janela) do pedido também conta quando o notch está visível.
         let order_area = prev_visible
             .then_some(self.order_rect)
             .flatten()
             .filter(|_| matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Expanded | Mode::Order));
-        let water_area = prev_visible
-            .then_some(self.water_rect)
-            .flatten()
-            .filter(|_| self.water.showing() && self.mode == Mode::Collapsed);
-        let hovered = self.cursor_inside(&ctx, trigger, prev_island, order_area, water_area);
+        let hovered = self.cursor_inside(&ctx, trigger, prev_island, order_area);
 
         if force_visible || hovered || pointer_down {
             self.hide_timer = 0.0;
@@ -726,7 +705,7 @@ impl eframe::App for IslandApp {
         self.nudge_cooldown = (self.nudge_cooldown - dt).max(0.0);
         let pointer_known = ctx.pointer_latest_pos().is_some_and(|p| {
             trigger.contains(p)
-                || [notch_visible.then_some(island), order_area, water_area]
+                || [notch_visible.then_some(island), order_area]
                     .into_iter()
                     .flatten()
                     .any(|r| r.expand(8.0).contains(p))
@@ -781,7 +760,6 @@ impl eframe::App for IslandApp {
         }
 
         let pointer_on_order = order_area.is_some_and(|r| ctx.pointer_latest_pos().is_some_and(|p| r.contains(p)));
-        let pointer_on_water = water_area.is_some_and(|r| ctx.pointer_latest_pos().is_some_and(|p| r.contains(p)));
         let has_play = snap.media.is_some()
             && self.mode == Mode::Collapsed
             && notch_visible
@@ -793,7 +771,6 @@ impl eframe::App for IslandApp {
         if notch_visible
             && matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Order)
             && !pointer_on_order
-            && !pointer_on_water
             && !pointer_on_play
         {
             let click = ui.interact(island, ui.scope_id().with("island"), Sense::click());
@@ -823,29 +800,6 @@ impl eframe::App for IslandApp {
                 ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
             }
         }
-        // Clique no balão de água do pet: fecha o lembrete na hora.
-        self.water_hovered = false;
-        if let Some(area) = water_area.filter(|_| !self.ghost) {
-            let click = ui.interact(area, ui.scope_id().with("water"), Sense::click());
-            self.water_hovered = click.hovered();
-            if click.clicked() {
-                self.water.dismiss();
-                self.water_rect = None;
-            }
-            if click.hovered() {
-                ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
-        }
-
-        let can_show_water = snap.game.is_none()
-            && self.mode == Mode::Collapsed
-            && self.notice_timer <= 0.0
-            && !self.ghost
-            && !self.pinned;
-        self.water.update(now, can_show_water);
-        self.water_bubble.target = if self.water.showing() { 1.0 } else { 0.0 };
-        self.water_bubble.update(dt);
-        let water_speaking = self.water.speaking(now);
 
         // Avisa o backend quando o painel abre ou fecha: com ele fechado, o
         // backend não lê o que só o painel mostra.
@@ -867,7 +821,7 @@ impl eframe::App for IslandApp {
 
         self.open.target = if self.mode == Mode::Expanded { 1.0 } else { 0.0 };
         self.hud.target = if self.mode == Mode::Hud { 1.0 } else { 0.0 };
-        self.hover.target = if hovered && !pointer_on_order && !pointer_on_water { 1.0 } else { 0.0 };
+        self.hover.target = if hovered && !pointer_on_order { 1.0 } else { 0.0 };
         self.open.update(dt);
         self.welcome.target = if self.mode == Mode::Welcome { 1.0 } else { 0.0 };
         self.welcome.update(dt);
@@ -927,7 +881,7 @@ impl eframe::App for IslandApp {
                 * (1.0 - ring * 2.0).max(0.0);
             if pill_alpha > 0.01 {
                 let active = self.mode == Mode::Collapsed && notch_visible && !self.ghost && pill_alpha > 0.5;
-                self.draw_pill(ui, &content, island, &snap, &pal, pill_alpha, water_speaking, time, active);
+                self.draw_pill(ui, &content, island, &snap, &pal, pill_alpha, active);
             }
             if hud > 0.01 && open < 0.5 {
                 self.draw_hud(&content, island, &snap, &pal, hud * (1.0 - open * 2.0));
@@ -945,10 +899,8 @@ impl eframe::App for IslandApp {
             }
 
             order_highlight = self.draw_order_pill(ui, &painter, island, current_order.as_ref(), &pal, now, time, dt);
-            self.draw_water_bubble(&painter, island, &pal);
         } else {
             self.order_rect = None;
-            self.water_rect = None;
         }
 
         // --- Quando redesenhar ---
@@ -964,7 +916,6 @@ impl eframe::App for IslandApp {
             &self.order_width,
             &self.order_height,
             &self.order_open,
-            &self.water_bubble,
             &self.ring,
             &self.page,
             &self.ghost_fade,
@@ -985,7 +936,7 @@ impl eframe::App for IslandApp {
             && snap.game.is_none()
             && !self.ghost;
         let pet_next = pet_awake.then(|| pet::next_gesture_in(ctx.input(|i| i.time)));
-        let gesturing = pet_next == Some(0.0) || (water_speaking && self.settings.pet != Pet::Bars);
+        let gesturing = pet_next == Some(0.0);
 
         let mode = self.mode;
         self.perf.frame(|| {
@@ -1015,10 +966,6 @@ impl eframe::App for IslandApp {
             // Acorda para o próximo gesto do pet.
             if let Some(next) = pet_next {
                 wait = wait.min(Duration::from_secs_f64(next));
-            }
-            // Acorda quando o balão de água deve fechar sozinho.
-            if let Some(next) = self.water.next_change(now) {
-                wait = wait.min(next.max(Duration::from_millis(1)));
             }
             // E quando o pedido do iFood deve sumir sozinho.
             if let Some(next) = delivery::next_change(now) {
@@ -1064,8 +1011,6 @@ impl IslandApp {
         snap: &Snapshot,
         pal: &Palette,
         alpha: f32,
-        water_speaking: bool,
-        time: f32,
         interactive: bool,
     ) {
         let cy = island.center().y;
@@ -1073,18 +1018,18 @@ impl IslandApp {
         let right = island.right() - 14.0;
 
         // O pet (ou as barrinhas) no canto esquerdo. Em jogo ele fica quieto.
-        let mut pose = if snap.game.is_some() { pet::Pose::default() } else { pet::gesture(p.ctx().input(|i| i.time)) };
-        let mut bars = self.bars;
-        if water_speaking && self.settings.pet != Pet::Bars {
-            pose.hop = pose.hop.max((time * 10.0).sin().abs() * 0.45);
-            pose.glow = 1.0;
-            if bars.iter().all(|b| *b < 0.08) {
-                let s1 = (time * 14.0).sin().abs();
-                let s2 = (time * 18.0 + 1.1).sin().abs();
-                bars = [0.22 * s1, 0.34 * s2, 0.28 * s1, 0.18 * s2, 0.12];
-            }
-        }
-        pet::draw(p, self.settings.pet, pos2(left + 13.5, cy), 1.0, &bars, pose, pal.accent, pal.pet_cutout, alpha);
+        let pose = if snap.game.is_some() { pet::Pose::default() } else { pet::gesture(p.ctx().input(|i| i.time)) };
+        pet::draw(
+            p,
+            self.settings.pet,
+            pos2(left + 13.5, cy),
+            1.0,
+            &self.bars,
+            pose,
+            pal.accent,
+            pal.pet_cutout,
+            alpha,
+        );
 
         let clock = chrono::Local::now().format("%H:%M").to_string();
         let mut clock_rect =
@@ -2218,68 +2163,6 @@ impl IslandApp {
             self.draw_order_panel(ui, &p, rect, pal, open, now, time);
         }
         highlight > 0.0
-    }
-
-    /// Balão de mensagem saindo do pet a cada 1 h para lembrar de beber água.
-    fn draw_water_bubble(&mut self, painter: &Painter, island: Rect, pal: &Palette) {
-        let grow = self.water_bubble.value;
-        if grow <= 0.01 {
-            self.water_rect = None;
-            return;
-        }
-        let galley =
-            painter.layout_no_wrap("Hora de tomar um copo d'água!".to_string(), FontId::proportional(12.5), pal.text);
-        let (pad_x, icon_w, gap, full_h) = (13.0, 14.0, 8.0, 34.0);
-        let full_w = pad_x + icon_w + gap + galley.size().x + pad_x;
-        let size = vec2(full_w * grow.clamp(0.18, 1.12), full_h * grow.clamp(0.18, 1.0));
-        let win_width = painter.clip_rect().width();
-        let pet_x = island.left() + 16.0 + 13.5;
-        let left = (island.left() + 4.0).clamp(12.0, (win_width - size.x - 12.0).max(12.0));
-        let top = island.bottom() + 3.0 + 7.0 * grow.clamp(0.0, 1.0);
-        let rect = Rect::from_min_size(pos2(left, top), size);
-        self.water_rect = self.water.showing().then_some(rect);
-
-        let vis = grow.clamp(0.0, 1.0);
-        let fill = if self.water_hovered && self.water.showing() { pal.surface_card } else { pal.notch_bg };
-        let border = Stroke::new(1.0, fade(pal.border_strong, vis));
-        let radius = 10.0;
-
-        painter.add(
-            Shadow {
-                offset: [0, 4],
-                blur: 14,
-                spread: 0,
-                color: Color32::from_black_alpha((pal.shadow_alpha as f32 * vis) as u8),
-            }
-            .as_shape(rect, radius),
-        );
-        painter.rect_filled(rect, radius, fill);
-        painter.rect_stroke(rect, radius, border, StrokeKind::Inside);
-
-        // Pontinha do balão apontando para o pet na pílula.
-        if grow > 0.35 && rect.width() > 2.0 * radius + 14.0 {
-            let tail_x = pet_x.clamp(rect.left() + radius + 6.5, rect.right() - radius - 6.5);
-            let tip = pos2(tail_x, island.bottom() + 3.0);
-            let bl = pos2(tail_x - 5.5, rect.top() + 1.5);
-            let br = pos2(tail_x + 5.5, rect.top() + 1.5);
-            painter.add(Shape::convex_polygon(vec![bl, tip, br], fill, Stroke::NONE));
-            painter.add(Shape::line(
-                vec![pos2(tail_x - 5.5, rect.top() + 0.5), tip, pos2(tail_x + 5.5, rect.top() + 0.5)],
-                border,
-            ));
-        }
-
-        let alpha = smoothstep((grow - 0.35) / 0.65);
-        if alpha > 0.01 {
-            let p = painter.with_clip_rect(rect.shrink(1.0));
-            let cy = rect.center().y;
-            pet::draw_water_glass(&p, pos2(rect.left() + pad_x + icon_w / 2.0, cy), 14.0, alpha);
-            p.galley_with_override_text_color(
-                pos2(rect.left() + pad_x + icon_w + gap, cy - galley.size().y / 2.0),
-                galley,
-                fade(pal.text, alpha),
-            );
-        }
     }
 
     /// Janela do pedido: loja, etapa, previsão, andamento, mapa e entregador.
