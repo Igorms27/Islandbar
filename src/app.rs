@@ -403,10 +403,8 @@ impl IslandApp {
         #[cfg(windows)]
         {
             // O vigia do mouse confere um retângulo só: o gatilho no topo mais as peças visíveis.
-            let hit = [island, order_area, water_area]
-                .into_iter()
-                .flatten()
-                .fold(trigger, |acc, r| acc.union(r.expand(6.0)));
+            let hit =
+                [island, order_area, water_area].into_iter().flatten().fold(trigger, |acc, r| acc.union(r.expand(6.0)));
 
             let inner = ctx.input(|i| i.viewport().inner_rect);
             if let Some(inner) = inner {
