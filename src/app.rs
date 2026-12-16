@@ -14,6 +14,7 @@ use crate::backend::{Backend, Command, Device, Snapshot, System, TempSource};
 use crate::battery::{self, AlertTracker, LowBatteryAlert, PanelBatteries, Peripheral};
 use crate::delivery::{self, Order, Stage};
 use crate::map::{self, Map};
+use crate::notifications;
 use crate::pet;
 use crate::platform;
 use crate::settings::{Pet, Settings, TempChoice};
@@ -47,7 +48,7 @@ const MAX_STRIP_BATTERIES: usize = 6;
 /// Pílula lateral do pedido do iFood.
 const ORDER_PILL_HEIGHT: f32 = 30.0;
 const ORDER_PILL_GAP: f32 = 8.0;
-const WELCOME_SIZE: Vec2 = vec2(400.0, 468.0);
+const WELCOME_SIZE: Vec2 = vec2(400.0, 548.0);
 const MAX_APPS: usize = 7;
 /// Fileira de botões para escolher a saída de som ou o microfone.
 const DEVICE_ROW_HEIGHT: f32 = 32.0;
@@ -68,6 +69,10 @@ const LAST_PAGE: f32 = 2.0;
 const PILL_WEATHER_WIDTH: f32 = 54.0;
 /// Cartão que aparece quando o alarme toca.
 const RINGING_SIZE: Vec2 = vec2(360.0, 76.0);
+/// Cartão expansível de notificação do Windows.
+const NOTIF_SIZE: Vec2 = vec2(410.0, 118.0);
+/// Quanto tempo uma notificação fica visível sem o mouse em cima.
+const NOTIF_SECONDS: f32 = 5.5;
 /// Janela do pedido do iFood (abre ao clicar na pílula do pedido).
 const ORDER_WIDTH: f32 = 420.0;
 /// Até o começo do mapa: cabeçalho, etapa e a linha do andamento.
@@ -196,6 +201,8 @@ enum Mode {
     Expanded,
     /// O alarme está tocando.
     Ringing,
+    /// Cartão expansível de notificação do Windows.
+    Notification,
     /// Janela do pedido do iFood: etapa, previsão, mapa.
     Order,
 }
@@ -268,6 +275,14 @@ pub struct IslandApp {
     wheel: f32,
     /// 0..1, opacidade do cartão do alarme tocando.
     ring: Spring,
+    /// 0..1, opacidade do cartão de notificação do Windows.
+    notif_anim: Spring,
+    /// Notificação sendo exibida no momento (mantida durante o fade-out).
+    active_notif: Option<notifications::Notification>,
+    /// Segundos restantes antes de a notificação recolher sozinha.
+    notif_timer: f32,
+    /// Estado do Não Perturbe do Windows (verificado uma vez no cartão inicial).
+    dnd_enabled: Option<bool>,
     /// Número do alarme sendo digitado, e o que já foi digitado.
     editing: Option<(Field, String)>,
     /// Rodinha vertical acumulada sobre um número do alarme.
@@ -344,6 +359,7 @@ impl IslandApp {
         delivery::start(wake(cc.egui_ctx.clone()));
         weather::start(wake(cc.egui_ctx.clone()));
         battery::start(wake(cc.egui_ctx.clone()));
+        notifications::start(wake(cc.egui_ctx.clone()));
         Self {
             backend: Backend::spawn(wake(cc.egui_ctx.clone())),
             mode,
@@ -388,6 +404,10 @@ impl IslandApp {
             page_drag: None,
             wheel: 0.0,
             ring: Spring::smooth(0.0),
+            notif_anim: Spring::smooth(0.0),
+            active_notif: None,
+            notif_timer: 0.0,
+            dnd_enabled: if mode == Mode::Welcome { notifications::dnd_enabled() } else { None },
             editing: None,
             digit_wheel: 0.0,
             keyboard_from: None,
@@ -498,6 +518,7 @@ impl IslandApp {
             }
             Mode::Expanded => vec2(EXPANDED_WIDTH, panel_fixed_height(strip_len) + self.middle_height(snap, strip_len)),
             Mode::Ringing => RINGING_SIZE,
+            Mode::Notification => NOTIF_SIZE,
         }
     }
 
@@ -636,6 +657,27 @@ impl eframe::App for IslandApp {
         if self.mode != Mode::Hud && self.hud.value < 0.02 {
             self.battery_hud = None;
         }
+
+        // --- Notificações do Windows no notch ---
+        if self.settings.notifications
+            && snap.game.is_none()
+            && !self.ghost
+            && matches!(self.mode, Mode::Collapsed | Mode::Notification)
+        {
+            if let Some(notif) = notifications::current() {
+                let is_new = self.active_notif.as_ref().is_none_or(|cur| cur.id != notif.id);
+                if is_new || self.mode != Mode::Notification {
+                    self.active_notif = Some(notif);
+                    self.mode = Mode::Notification;
+                    self.notif_timer = NOTIF_SECONDS;
+                }
+            } else if self.mode == Mode::Notification {
+                self.mode = Mode::Collapsed;
+            }
+        }
+        if self.mode != Mode::Notification && self.notif_anim.value < 0.02 {
+            self.active_notif = None;
+        }
         let panel_bat = (self.mode == Mode::Expanded || self.open.value > 0.01)
             .then(|| battery::match_panel_batteries(&batteries, &snap.outputs, &snap.inputs));
         let strip_len = panel_bat.as_ref().map_or(0, |b| b.strip.len());
@@ -756,6 +798,22 @@ impl eframe::App for IslandApp {
                     }
                 }
             }
+            Mode::Notification => {
+                if !hovered && !pointer_down {
+                    self.notif_timer -= dt;
+                    if self.notif_timer <= 0.0 {
+                        if let Some(notif) = self.active_notif.as_ref() {
+                            notifications::dismiss(notif.id);
+                        }
+                        if let Some(next) = notifications::current() {
+                            self.active_notif = Some(next);
+                            self.notif_timer = NOTIF_SECONDS;
+                        } else {
+                            self.mode = Mode::Collapsed;
+                        }
+                    }
+                }
+            }
             Mode::Collapsed | Mode::Welcome | Mode::Ringing => {}
         }
 
@@ -827,6 +885,8 @@ impl eframe::App for IslandApp {
         self.welcome.update(dt);
         self.ring.target = if self.mode == Mode::Ringing { 1.0 } else { 0.0 };
         self.ring.update(dt);
+        self.notif_anim.target = if self.mode == Mode::Notification { 1.0 } else { 0.0 };
+        self.notif_anim.update(dt);
         self.page.update(dt);
         self.ghost_fade.target = if self.ghost { 1.0 } else { 0.0 };
         self.ghost_fade.update(dt);
@@ -875,10 +935,12 @@ impl eframe::App for IslandApp {
 
             let welcome = smoothstep(self.welcome.value);
             let ring = smoothstep(self.ring.value);
+            let notif_a = smoothstep(self.notif_anim.value);
             let pill_alpha = (1.0 - open * 2.0).clamp(0.0, 1.0)
                 * (1.0 - hud)
                 * (1.0 - welcome * 2.0).max(0.0)
-                * (1.0 - ring * 2.0).max(0.0);
+                * (1.0 - ring * 2.0).max(0.0)
+                * (1.0 - notif_a * 2.0).max(0.0);
             if pill_alpha > 0.01 {
                 let active = self.mode == Mode::Collapsed && notch_visible && !self.ghost && pill_alpha > 0.5;
                 self.draw_pill(ui, &content, island, &snap, &pal, pill_alpha, active);
@@ -896,6 +958,9 @@ impl eframe::App for IslandApp {
             }
             if ring > 0.01 {
                 self.draw_ringing(ui, &content, island, &pal, ring, time);
+            }
+            if notif_a > 0.01 {
+                self.draw_notification(ui, &content, island, &pal, notif_a);
             }
 
             order_highlight = self.draw_order_pill(ui, &painter, island, current_order.as_ref(), &pal, now, time, dt);
@@ -917,14 +982,19 @@ impl eframe::App for IslandApp {
             &self.order_height,
             &self.order_open,
             &self.ring,
+            &self.notif_anim,
             &self.page,
             &self.ghost_fade,
         ];
         let animating = springs.iter().any(|s| !s.settled());
-        // O cartão do alarme tocando não precisa da taxa do monitor (veja abaixo).
-        let busy = animating || pointer_down || !matches!(self.mode, Mode::Collapsed | Mode::Ringing);
+        // O cartão do alarme tocando e o de notificação não precisam da taxa do monitor.
+        let busy =
+            animating || pointer_down || !matches!(self.mode, Mode::Collapsed | Mode::Ringing | Mode::Notification);
         // Enquanto o som toca, o sininho balança.
         let swinging = self.mode == Mode::Ringing && self.alarm.sounding();
+        // Sem hover, a barrinha de tempo da notificação flui a 30 fps; no hover ela pausa e dorme.
+        let notif_ticking = self.mode == Mode::Notification && !hovered && !pointer_down;
+        let hover_refresh = hovered && self.mode != Mode::Notification;
         // Com o notch escondido, não precisa animar barrinhas nem gestos do pet.
         let active_notch = notch_visible || self.reveal.target > 0.0;
         let dancing =
@@ -946,7 +1016,7 @@ impl eframe::App for IslandApp {
         self.resting = false;
         if busy {
             ctx.request_repaint();
-        } else if hovered || dancing || swinging || gesturing || order_highlight {
+        } else if hover_refresh || dancing || swinging || gesturing || order_highlight || notif_ticking {
             ctx.request_repaint_after(AMBIENT_FRAME);
         } else {
             // Nada se mexendo: dorme até alguém avisar que algo mudou.
@@ -1860,6 +1930,138 @@ impl IslandApp {
         }
     }
 
+    /// Cartão expansível de notificação do Windows (Exemplo 2: Acrylic Glass).
+    fn draw_notification(&mut self, ui: &mut Ui, p: &Painter, island: Rect, pal: &Palette, alpha: f32) {
+        let Some(notif) = self.active_notif.clone() else { return };
+        let interactive = self.mode == Mode::Notification && !self.ghost && alpha > 0.5;
+        let left = island.left() + 16.0;
+        let right = island.right() - 14.0;
+        let top = island.top() + 14.0;
+
+        // Esquerda: ícone arredondado do app (38x38, raio 10) com cor temática e inicial.
+        let icon_rect = Rect::from_min_size(pos2(left, top + 2.0), vec2(38.0, 38.0));
+        let app_color = notif_app_color(&notif.app, pal.accent);
+        p.rect_filled(icon_rect, 10.0, fade(app_color, alpha * 0.92));
+        p.rect_stroke(icon_rect, 10.0, Stroke::new(1.0, fade(Color32::WHITE, alpha * 0.22)), StrokeKind::Inside);
+        let initial: String = notif.app.trim().chars().next().unwrap_or('N').to_uppercase().collect();
+        p.text(
+            icon_rect.center(),
+            Align2::CENTER_CENTER,
+            initial,
+            FontId::proportional(17.0),
+            fade(Color32::WHITE, alpha),
+        );
+
+        // Canto superior direito: botão circular × (24x24) que dispensa e recolhe na hora.
+        let close_rect = Rect::from_min_size(pos2(right - 24.0, top), vec2(24.0, 24.0));
+        let close_id = ui.scope_id().with("notif-close");
+        let close_resp = interactive.then(|| ui.interact(close_rect, close_id, Sense::click()));
+        let close_hover =
+            ui.ctx().animate_bool_with_time(close_id, close_resp.as_ref().is_some_and(|r| r.hovered()), 0.12);
+        let close_bg = pal.surface_subtle.lerp_to_gamma(pal.surface_hover, close_hover);
+        p.circle_filled(close_rect.center(), 12.0, fade(close_bg, alpha));
+        let c = close_rect.center();
+        let x_stroke = Stroke::new(1.5, fade(pal.text_dim.lerp_to_gamma(pal.text, close_hover), alpha));
+        p.line_segment([pos2(c.x - 4.0, c.y - 4.0), pos2(c.x + 4.0, c.y + 4.0)], x_stroke);
+        p.line_segment([pos2(c.x + 4.0, c.y - 4.0), pos2(c.x - 4.0, c.y + 4.0)], x_stroke);
+        if close_resp.as_ref().is_some_and(|r| r.hovered()) {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if close_resp.is_some_and(|r| r.clicked()) {
+            notifications::dismiss(notif.id);
+            self.mode = Mode::Collapsed;
+        }
+
+        // Meio: nome do app + agora, título/remetente e prévia do corpo em até 2 linhas.
+        let text_left = icon_rect.right() + 12.0;
+        let text_w = (close_rect.left() - 8.0 - text_left).max(40.0);
+        let app_label = if notif.app.trim().is_empty() { "Windows" } else { notif.app.trim() };
+        text_fit(
+            p,
+            pos2(text_left, top + 6.0),
+            Align2::LEFT_CENTER,
+            &format!("{app_label} · agora"),
+            11.0,
+            fade(pal.text_dim, alpha),
+            text_w,
+        );
+        let title_text = if notif.title.trim().is_empty() { app_label } else { notif.title.trim() };
+        let title_fit = fit_ellipsis(p, title_text, 13.5, text_w);
+        p.text(
+            pos2(text_left, top + 23.0),
+            Align2::LEFT_CENTER,
+            title_fit,
+            FontId::proportional(13.5),
+            fade(pal.text, alpha),
+        );
+        let body_lines = wrap_two_lines(p, notif.body.trim(), 12.0, text_w + 26.0);
+        for (i, line) in body_lines.iter().enumerate() {
+            p.text(
+                pos2(text_left, top + 40.0 + i as f32 * 15.0),
+                Align2::LEFT_CENTER,
+                line,
+                FontId::proportional(12.0),
+                fade(pal.text_dim, alpha),
+            );
+        }
+
+        // Faixa inferior: botões pílula Abrir (accent) e Dispensar (surface_subtle).
+        let btn_h = 24.0;
+        let btn_y = island.bottom() - 10.0 - btn_h;
+        let open_rect = Rect::from_min_size(pos2(text_left, btn_y), vec2(78.0, btn_h));
+        let dismiss_rect = Rect::from_min_size(pos2(open_rect.right() + 8.0, btn_y), vec2(92.0, btn_h));
+
+        let open_id = ui.scope_id().with("notif-open");
+        let open_resp = interactive.then(|| ui.interact(open_rect, open_id, Sense::click()));
+        let open_hover =
+            ui.ctx().animate_bool_with_time(open_id, open_resp.as_ref().is_some_and(|r| r.hovered()), 0.12);
+        p.rect_filled(open_rect, btn_h / 2.0, fade(pal.accent, alpha * (0.18 + 0.10 * open_hover)));
+        p.rect_stroke(open_rect, btn_h / 2.0, Stroke::new(1.0, fade(pal.accent, alpha * 0.75)), StrokeKind::Inside);
+        p.text(open_rect.center(), Align2::CENTER_CENTER, "Abrir", FontId::proportional(12.0), fade(pal.accent, alpha));
+        if open_resp.as_ref().is_some_and(|r| r.hovered()) {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if open_resp.is_some_and(|r| r.clicked()) {
+            notifications::open_app(&notif);
+            notifications::dismiss(notif.id);
+            self.mode = Mode::Collapsed;
+        }
+
+        let dis_id = ui.scope_id().with("notif-dismiss");
+        let dis_resp = interactive.then(|| ui.interact(dismiss_rect, dis_id, Sense::click()));
+        let dis_hover = ui.ctx().animate_bool_with_time(dis_id, dis_resp.as_ref().is_some_and(|r| r.hovered()), 0.12);
+        let dis_bg = pal.surface_subtle.lerp_to_gamma(pal.surface_hover, dis_hover);
+        p.rect_filled(dismiss_rect, btn_h / 2.0, fade(dis_bg, alpha));
+        p.rect_stroke(dismiss_rect, btn_h / 2.0, Stroke::new(1.0, fade(pal.border, alpha)), StrokeKind::Inside);
+        p.text(
+            dismiss_rect.center(),
+            Align2::CENTER_CENTER,
+            "Dispensar",
+            FontId::proportional(12.0),
+            fade(pal.text_dim.lerp_to_gamma(pal.text, dis_hover), alpha),
+        );
+        if dis_resp.as_ref().is_some_and(|r| r.hovered()) {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if dis_resp.is_some_and(|r| r.clicked()) {
+            notifications::dismiss(notif.id);
+            self.mode = Mode::Collapsed;
+        }
+
+        // Barrinha fina de progresso (2 px) na base mostrando o tempo restante.
+        let frac = (self.notif_timer / NOTIF_SECONDS).clamp(0.0, 1.0);
+        let bar_left = island.left() + 18.0;
+        let bar_right = island.right() - 18.0;
+        let bar_y = island.bottom() - 4.0;
+        let bar_track = Rect::from_min_max(pos2(bar_left, bar_y), pos2(bar_right, bar_y + 2.0));
+        p.rect_filled(bar_track, 1.0, fade(pal.track, alpha * 0.45));
+        let bar_fill =
+            Rect::from_min_max(pos2(bar_left, bar_y), pos2(bar_left + bar_track.width() * frac, bar_y + 2.0));
+        if bar_fill.width() > 1.0 {
+            p.rect_filled(bar_fill, 1.0, fade(pal.accent, alpha * 0.9));
+        }
+    }
+
     /// Um botão de dispositivo (fone, TV, microfone...). Devolve se foi clicado.
     #[allow(clippy::too_many_arguments)]
     fn draw_device_chip(
@@ -2647,6 +2849,52 @@ impl IslandApp {
         for (i, line) in hint.iter().enumerate() {
             let y = top + 377.0 + i as f32 * 15.0;
             text_fit(p, pos2(left, y), Align2::LEFT_CENTER, line, 11.0, fade(pal.text_dim, a), right - left);
+        }
+
+        // Notificações do Windows no notch.
+        let notif_row = Rect::from_min_max(pos2(left, top + 402.0), pos2(right, top + 434.0));
+        let notif_id = ui.scope_id().with("welcome-notif");
+        if interactive {
+            let resp = ui.interact(notif_row, notif_id, Sense::click());
+            if resp.clicked() {
+                self.settings.notifications = !self.settings.notifications;
+                self.settings.save();
+            }
+            if resp.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+        }
+        let notif_on = ui.ctx().animate_bool_with_time(notif_id, self.settings.notifications, 0.16);
+        p.text(
+            pos2(left, notif_row.center().y),
+            Align2::LEFT_CENTER,
+            "Notificações do Windows no notch",
+            FontId::proportional(14.0),
+            fade(pal.text, a),
+        );
+        let notif_sw = Rect::from_center_size(pos2(right - 22.0, notif_row.center().y), vec2(44.0, 22.0));
+        p.rect_filled(notif_sw, 11.0, fade(pal.track, a * (1.0 - notif_on)));
+        p.rect_filled(notif_sw, 11.0, fade(pal.accent, a * notif_on));
+        p.rect_stroke(notif_sw, 11.0, Stroke::new(1.0, fade(pal.border, a * (1.0 - notif_on))), StrokeKind::Inside);
+        let notif_knob = pos2(notif_sw.left() + 11.0 + 22.0 * notif_on, notif_sw.center().y);
+        p.circle_filled(notif_knob, 8.0, fade(Color32::WHITE, a));
+
+        if self.settings.notifications && self.dnd_enabled == Some(false) {
+            let dnd_rect = Rect::from_min_max(pos2(left, top + 440.0), pos2(right, top + 466.0));
+            if choice_chip(
+                ui,
+                p,
+                ("dnd", 0),
+                dnd_rect,
+                "Ativar Não Perturbe (oculta pop-up do Windows)",
+                None,
+                false,
+                pal,
+                a,
+                interactive,
+            ) {
+                notifications::open_dnd_settings();
+            }
         }
 
         // Botão "Iniciar".
@@ -3518,4 +3766,81 @@ fn draw_acrylic_notch(painter: &Painter, island: Rect, bottom_radius: f32, pal: 
         outline.push(pos2(island.right(), island.top()));
     }
     painter.add(Shape::line(outline, Stroke::new(1.0, pal.border_strong)));
+}
+
+/// Cor temática para o ícone do aplicativo na notificação.
+fn notif_app_color(app: &str, fallback: Color32) -> Color32 {
+    let lower = app.to_lowercase();
+    if lower.contains("whatsapp") {
+        Color32::from_rgb(37, 211, 102)
+    } else if lower.contains("discord") {
+        Color32::from_rgb(88, 101, 242)
+    } else if lower.contains("mail") || lower.contains("outlook") || lower.contains("edge") || lower.contains("teams") {
+        Color32::from_rgb(0, 120, 212)
+    } else if lower.contains("telegram") {
+        Color32::from_rgb(38, 165, 228)
+    } else if lower.contains("spotify") {
+        Color32::from_rgb(30, 215, 96)
+    } else {
+        fallback
+    }
+}
+
+/// Trunca um texto com reticências (`…`) caso passe da largura máxima.
+fn fit_ellipsis(p: &Painter, text: &str, size: f32, max_width: f32) -> String {
+    let font = FontId::proportional(size);
+    let measure = |s: &str| p.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x;
+    if measure(text) <= max_width {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    for ch in text.chars() {
+        let mut candidate = out.clone();
+        candidate.push(ch);
+        candidate.push('…');
+        if measure(&candidate) > max_width {
+            break;
+        }
+        out.push(ch);
+    }
+    out.push('…');
+    out
+}
+
+/// Quebra o corpo da notificação em no máximo 2 linhas, com reticências na segunda se sobrar texto.
+fn wrap_two_lines(p: &Painter, text: &str, size: f32, max_width: f32) -> Vec<String> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let font = FontId::proportional(size);
+    let measure = |s: &str| p.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x;
+    let normalized = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if measure(&normalized) <= max_width {
+        return vec![normalized];
+    }
+    let mut first = String::new();
+    let mut rest_words: Vec<&str> = Vec::new();
+    let mut on_second = false;
+    for word in normalized.split(' ') {
+        if on_second {
+            rest_words.push(word);
+            continue;
+        }
+        let candidate = if first.is_empty() { word.to_string() } else { format!("{first} {word}") };
+        if measure(&candidate) <= max_width {
+            first = candidate;
+        } else if first.is_empty() {
+            first = fit_ellipsis(p, word, size, max_width);
+            on_second = true;
+        } else {
+            on_second = true;
+            rest_words.push(word);
+        }
+    }
+    if rest_words.is_empty() {
+        vec![first]
+    } else {
+        let second = fit_ellipsis(p, &rest_words.join(" "), size, max_width);
+        vec![first, second]
+    }
 }

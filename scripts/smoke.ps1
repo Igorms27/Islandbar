@@ -549,6 +549,19 @@ Click $cx ($r.T + 27)
 Start-Sleep -Milliseconds 1500
 Shot "battery-2-panel"
 StopIsland "battery" $app
+
+# ---- Rodada 9: notificacao do Windows no notch (Exemplo 2) -----------
+$env:ISLANDBAR_DEBUG_NOTIF = 'fake'
+$app = StartIsland 'notif' $false 1800
+Remove-Item Env:ISLANDBAR_DEBUG_NOTIF
+$r = Styles 'notif'
+$cx = [int](($r.L + $r.R) / 2)
+Shot 'notif-1-card'
+Click ($cx + 184) ($r.T + 26)
+Start-Sleep -Milliseconds 900
+Shot 'notif-2-dismissed'
+Log ("notif lines: " + ((Get-Content "$out\notif-stderr.txt" -ErrorAction SilentlyContinue | Select-String '^notif:') -join " | "))
+StopIsland 'notif' $app
 }
 
 exit 0

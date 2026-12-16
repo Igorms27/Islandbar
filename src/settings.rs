@@ -65,6 +65,8 @@ pub struct Settings {
     pub weather: bool,
     /// Esconde o notch no topo e mostra ao passar o mouse (falso = sempre visível).
     pub auto_hide: bool,
+    /// Mostra notificações do Windows no notch da ilha.
+    pub notifications: bool,
 }
 
 impl Default for Settings {
@@ -79,6 +81,7 @@ impl Default for Settings {
             show_temp: false,
             weather: true,
             auto_hide: true,
+            notifications: true,
         }
     }
 }
@@ -99,8 +102,9 @@ impl Settings {
             .collect();
         let weather = if self.weather { "on" } else { "off" };
         let autohide = if self.auto_hide { "on" } else { "off" };
+        let notif = if self.notifications { "on" } else { "off" };
         format!(
-            "temp={};show={};pet={};weather={weather};autohide={autohide}",
+            "temp={};show={};pet={};weather={weather};autohide={autohide};notif={notif}",
             self.temp.key(),
             shown.join(","),
             self.pet.key()
@@ -125,6 +129,7 @@ impl Settings {
                 // Escolhas guardadas antes do clima existir não têm esta parte: fica ligado.
                 Some(("weather", value)) => settings.weather = value.trim() != "off",
                 Some(("autohide", value)) => settings.auto_hide = value.trim() != "off",
+                Some(("notif", value)) => settings.notifications = value.trim() != "off",
                 Some(("show", value)) => {
                     let names: Vec<&str> = value.split(',').map(str::trim).collect();
                     settings.cpu = names.contains(&"cpu");
@@ -224,12 +229,13 @@ mod tests {
             show_temp: true,
             weather: false,
             auto_hide: false,
+            notifications: false,
         };
-        assert_eq!(settings.to_text(), "temp=gpu;show=cpu,ram,temp;pet=robot;weather=off;autohide=off");
+        assert_eq!(settings.to_text(), "temp=gpu;show=cpu,ram,temp;pet=robot;weather=off;autohide=off;notif=off");
         assert_eq!(Settings::parse(&settings.to_text()), settings);
-        // Guardado antes do clima e do autohide existirem: ficam ligados.
+        // Guardado antes do clima, autohide e notificações existirem: ficam ligados.
         let legacy = Settings::parse("temp=gpu;show=cpu;pet=bars");
-        assert!(legacy.weather && legacy.auto_hide);
+        assert!(legacy.weather && legacy.auto_hide && legacy.notifications);
     }
 
     #[test]

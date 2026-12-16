@@ -8,6 +8,7 @@ mod backend;
 mod battery;
 mod delivery;
 mod map;
+mod notifications;
 mod perf;
 mod pet;
 mod platform;
