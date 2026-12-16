@@ -1,41 +1,33 @@
-//! Pedidos do iFood: a segunda pílula da ilha.
+//! Pedidos do iFood: notificações no notch a partir da extensão do navegador.
 //!
 //! Uma extensão do navegador (pasta `extension/`) lê o andamento do pedido
-//! numa aba do iFood (qualquer página do site, logado) e manda para a ilha por `http://127.0.0.1:47615/ifood`. A
-//! ilha só escuta no próprio PC (nada vem da internet) e só aceita o que vem
-//! de uma extensão do navegador.
+//! numa aba do iFood (qualquer página do site, logado) ou em segundo plano e
+//! manda para a ilha por `http://127.0.0.1:47615/ifood`. A ilha só escuta no
+//! próprio PC (nada vem da internet) e só aceita o que vem de uma extensão do
+//! navegador.
 //!
 //! O que chega é um texto curto, uma informação por linha:
 //! `order=<id>`, `stage=shipping`, `store=Lanchonete`, `number=4242`,
-//! `eta=20:10-20:25`, `code=1234`, `chat=2`, `driver=João S.`, `vehicle=moto`
-//! e os pontos do mapa `from=` (loja), `to=` (sua casa) e `courier=`
-//! (entregador), como `-23.55052,-46.63331`. Quando o pedido sai de vista
-//! (aba fechada e sem como seguir sem ela), chega `gone=<id>`. Se o login do
-//! iFood acabou (precisa entrar de novo), chega `login=expired` a cada minuto,
-//! e `login=ok` quando volta: a pílula vira o aviso "Entre no iFood de novo".
+//! `eta=20:10-20:25`, `code=1234`, `chat=2`, `driver=João S.`, `vehicle=moto`.
+//! Quando o pedido sai de vista, chega `gone=<id>`. Se o login do iFood
+//! acabou (precisa entrar de novo), chega `login=expired` e depois `login=ok`.
 //!
-//! A escuta é uma thread parada esperando conexão: não gasta nada enquanto
-//! não há pedido. A extensão repete o estado a cada 30 s; sem notícias por
-//! alguns minutos (aba fechada, PC dormiu), a pílula some sozinha.
+//! A extensão repete o estado periodicamente (heartbeat), mas este módulo só
+//! dispara `notifications::push_external` quando há novidade real (novo
+//! pedido, avanço de etapa, código de entrega, nova mensagem ou login expirado).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 pub const PORT: u16 = 47615;
-/// Sem notícias da aba por esse tempo, o pedido sai da ilha.
-const SILENT_LIMIT: Duration = Duration::from_secs(180);
-/// Depois de entregue (ou cancelado), ainda aparece por esse tempo.
-const FINAL_SHOW: Duration = Duration::from_secs(300);
-/// Quanto tempo a pílula fica chamando atenção depois de uma novidade.
-pub const HIGHLIGHT: Duration = Duration::from_secs(8);
 /// Tamanho máximo do que a extensão manda.
 const MAX_BODY: usize = 4096;
 
 /// Etapa do pedido, na ordem em que acontecem.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Stage {
+enum Stage {
     Unknown,
     Placed,
     Confirmed,
@@ -48,8 +40,6 @@ pub enum Stage {
     Arrived,
     Delivered,
     Cancelled,
-    /// Não é pedido: o aviso de que o login do iFood acabou.
-    Login,
 }
 
 impl Stage {
@@ -70,8 +60,7 @@ impl Stage {
         }
     }
 
-    /// O texto da pílula.
-    pub fn text(self) -> &'static str {
+    fn text(self) -> &'static str {
         match self {
             Stage::Unknown => "Acompanhando pedido",
             Stage::Placed => "Pedido enviado",
@@ -85,75 +74,43 @@ impl Stage {
             Stage::Arrived => "Entregador chegou!",
             Stage::Delivered => "Entregue",
             Stage::Cancelled => "Cancelado",
-            Stage::Login => "Entre no iFood de novo",
         }
     }
 
-    pub fn is_final(self) -> bool {
+    fn is_final(self) -> bool {
         matches!(self, Stage::Delivered | Stage::Cancelled)
-    }
-
-    /// Daqui para frente o código de entrega interessa (o entregador pede).
-    pub fn on_the_way(self) -> bool {
-        matches!(self, Stage::Shipping | Stage::Arrived)
     }
 }
 
 #[derive(Clone, Debug)]
-pub struct Order {
-    pub id: String,
-    pub stage: Stage,
-    pub store: String,
-    /// Previsão de entrega como o site mostra: "20:10-20:25" ou "20:25".
-    pub eta: String,
-    /// Código para dar ao entregador.
-    pub code: String,
-    /// Quantas mensagens do chat já apareceram.
-    pub chats: u32,
-    /// Número do pedido ("4242"), nome curto do entregador e o veículo.
-    pub number: String,
-    pub driver: String,
-    pub vehicle: String,
-    /// Pontos do mapa (latitude, longitude): loja, sua casa e o entregador.
-    pub from: Option<(f64, f64)>,
-    pub to: Option<(f64, f64)>,
-    pub courier: Option<(f64, f64)>,
-    /// Última notícia da aba.
-    seen: Instant,
-    /// Última novidade (etapa, código, mensagem): a pílula chama atenção.
-    pub changed: Option<Instant>,
-    /// A última novidade foi uma mensagem nova.
-    pub new_chat: bool,
-    final_since: Option<Instant>,
+struct Order {
+    id: String,
+    stage: Stage,
+    store: String,
+    eta: String,
+    code: String,
+    chats: u32,
+    number: String,
+    driver: String,
+    vehicle: String,
 }
 
-/// O "pedido" que na verdade é o aviso de login vencido.
-pub const LOGIN: &str = "login";
-
-impl Order {
-    /// É o aviso de login (não um pedido de verdade)?
-    pub fn is_login(&self) -> bool {
-        self.stage == Stage::Login
-    }
-
-    fn alive(&self, now: Instant) -> bool {
-        now.duration_since(self.seen) < SILENT_LIMIT
-            && self.final_since.is_none_or(|since| now.duration_since(since) < FINAL_SHOW)
-    }
-
-    /// Ainda chamando atenção? (0..1, 1 = acabou de mudar.)
-    pub fn highlight(&self, now: Instant) -> f32 {
-        self.changed.map_or(0.0, |at| 1.0 - (now.duration_since(at).as_secs_f32() / HIGHLIGHT.as_secs_f32()).min(1.0))
-    }
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Notif {
+    title: String,
+    body: String,
+    url: String,
 }
 
-/// Os pedidos que as abas estão mostrando.
 #[derive(Default)]
-struct Orders(Vec<Order>);
+struct Orders {
+    list: Vec<Order>,
+    login_warned: bool,
+}
 
 impl Orders {
-    /// Aplica o que a extensão mandou. Devolve se algo mudou na tela.
-    fn apply(&mut self, text: &str, now: Instant) -> bool {
+    /// Aplica o que a extensão mandou e devolve apenas as notificações inéditas.
+    fn apply(&mut self, text: &str) -> Vec<Notif> {
         let mut fields = std::collections::HashMap::new();
         for line in text.lines() {
             if let Some((key, value)) = line.split_once('=') {
@@ -162,45 +119,27 @@ impl Orders {
         }
         if let Some(state) = fields.get("login") {
             if state != "expired" {
-                let before = self.0.len();
-                self.0.retain(|o| o.stage != Stage::Login);
-                return self.0.len() != before;
+                self.login_warned = false;
+                return Vec::new();
             }
-            if let Some(warning) = self.0.iter_mut().find(|o| o.stage == Stage::Login) {
-                let came_back = !warning.alive(now);
-                warning.seen = now;
-                if came_back {
-                    warning.changed = Some(now);
-                }
-                return came_back;
+            if self.login_warned {
+                return Vec::new();
             }
+            self.login_warned = true;
             crate::perf::line("ifood: login expired".to_string());
-            self.0.push(Order {
-                id: LOGIN.to_string(),
-                stage: Stage::Login,
-                store: String::new(),
-                eta: String::new(),
-                code: String::new(),
-                chats: 0,
-                number: String::new(),
-                driver: String::new(),
-                vehicle: String::new(),
-                from: None,
-                to: None,
-                courier: None,
-                seen: now,
-                changed: Some(now),
-                new_chat: false,
-                final_since: None,
-            });
-            return true;
+            return vec![Notif {
+                title: "Entre no iFood de novo".to_string(),
+                body: "Sessão expirada — abra o iFood para continuar acompanhando".to_string(),
+                url: "https://www.ifood.com.br/".to_string(),
+            }];
         }
         if let Some(id) = fields.get("gone") {
-            let before = self.0.len();
-            self.0.retain(|o| &o.id != id);
-            return self.0.len() != before;
+            self.list.retain(|o| &o.id != id);
+            return Vec::new();
         }
-        let Some(id) = fields.get("order").filter(|id| !id.is_empty() && id.as_str() != LOGIN) else { return false };
+        let Some(id) = fields.get("order").filter(|id| !id.is_empty() && id.as_str() != "login") else {
+            return Vec::new();
+        };
         let stage = Stage::parse(fields.get("stage").map_or("", String::as_str));
         let store = fields.get("store").cloned().unwrap_or_default();
         let eta: String = fields
@@ -212,61 +151,39 @@ impl Orders {
             .map(|code| code.chars().filter(char::is_ascii_digit).take(6).collect())
             .unwrap_or_default();
         let chats = fields.get("chat").and_then(|n| n.parse().ok()).unwrap_or(0u32).min(999);
-        let text = |key: &str, max: usize| -> String {
+        let text_field = |key: &str, max: usize| -> String {
             fields.get(key).map(|v| v.chars().take(max).collect()).unwrap_or_default()
         };
-        let number: String = text("number", 12).chars().filter(char::is_ascii_digit).collect();
-        let (driver, vehicle) = (text("driver", 30), text("vehicle", 10));
-        let (from, to, courier) = (spot(&text("from", 40)), spot(&text("to", 40)), spot(&text("courier", 40)));
+        let number: String = text_field("number", 12).chars().filter(char::is_ascii_digit).collect();
+        let (driver, vehicle) = (text_field("driver", 30), text_field("vehicle", 10));
 
-        let Some(order) = self.0.iter_mut().find(|o| &o.id == id) else {
+        let Some(order) = self.list.iter_mut().find(|o| &o.id == id) else {
             // Pedido antigo (já entregue quando a aba abriu): não interessa.
             if stage.is_final() {
-                return false;
+                return Vec::new();
             }
             crate::perf::line(format!("ifood: order {} {stage:?} eta={eta} chats={chats}", short(id)));
-            self.0.push(Order {
-                id: id.clone(),
-                stage,
-                store,
-                eta,
-                code,
-                chats,
-                number,
-                driver,
-                vehicle,
-                from,
-                to,
-                courier,
-                seen: now,
-                changed: Some(now),
-                new_chat: false,
-                final_since: None,
-            });
-            return true;
+            let order = Order { id: id.clone(), stage, store, eta, code, chats, number, driver, vehicle };
+            let notif =
+                Notif { title: order.stage.text().to_string(), body: order_body(&order), url: order_url(&order.id) };
+            if self.list.len() >= 20 {
+                if let Some(pos) = self.list.iter().position(|o| o.stage.is_final()) {
+                    self.list.remove(pos);
+                } else {
+                    self.list.remove(0);
+                }
+            }
+            self.list.push(order);
+            return vec![notif];
         };
-        let came_back = !order.alive(now);
-        order.seen = now;
+
         // A etapa só avança (uma aba atrasada não faz o pedido "voltar").
         let advanced = stage > order.stage;
         let new_code = !code.is_empty() && code != order.code;
         let new_chat = chats > order.chats;
-        let mut changed = advanced || new_code || new_chat || came_back;
+
         if advanced {
             order.stage = stage;
-            if stage.is_final() {
-                order.final_since = Some(now);
-            }
-        }
-        if advanced || new_code || new_chat {
-            order.changed = Some(now);
-            order.new_chat = new_chat && !advanced;
-            crate::perf::line(format!(
-                "ifood: order {} {:?} code={} chats={chats}",
-                short(id),
-                order.stage,
-                if code.is_empty() { "-" } else { "yes" }
-            ));
         }
         if new_code {
             order.code = code;
@@ -281,51 +198,80 @@ impl Orders {
         ] {
             if !value.is_empty() && *field != value {
                 *field = value;
-                changed = true;
             }
         }
-        for (field, value) in [(&mut order.from, from), (&mut order.to, to), (&mut order.courier, courier)] {
-            if value.is_some() && *field != value {
-                *field = value;
-                changed = true;
-            }
+
+        let mut notifs = Vec::new();
+        if advanced {
+            notifs.push(Notif {
+                title: order.stage.text().to_string(),
+                body: order_body(order),
+                url: order_url(&order.id),
+            });
         }
-        changed
-    }
-
-    /// O pedido que aparece: o mais recente que ainda não terminou. O aviso de
-    /// login só aparece quando não há pedido para mostrar.
-    fn current(&self, now: Instant) -> Option<Order> {
-        self.0.iter().filter(|o| o.alive(now)).max_by_key(|o| (!o.is_login(), !o.stage.is_final(), o.changed)).cloned()
-    }
-
-    /// Quando a ilha precisa acordar para algo mudar sozinho (o pedido sumir,
-    /// o destaque acabar).
-    fn next_change(&self, now: Instant) -> Option<Duration> {
-        self.0
-            .iter()
-            .filter(|o| o.alive(now))
-            .flat_map(|o| {
-                [
-                    Some(o.seen + SILENT_LIMIT),
-                    o.final_since.map(|since| since + FINAL_SHOW),
-                    o.changed.map(|at| at + HIGHLIGHT).filter(|end| *end > now),
-                ]
-            })
-            .flatten()
-            .map(|at| at.saturating_duration_since(now))
-            .min()
+        if new_code && !advanced {
+            notifs.push(Notif {
+                title: format!("Código de entrega: {}", order.code),
+                body: order_label(order),
+                url: order_url(&order.id),
+            });
+        }
+        if new_chat {
+            notifs.push(Notif {
+                title: "Nova mensagem no iFood".to_string(),
+                body: order_label(order),
+                url: order_url(&order.id),
+            });
+        }
+        if !notifs.is_empty() {
+            crate::perf::line(format!(
+                "ifood: order {} {:?} code={} chats={chats}",
+                short(id),
+                order.stage,
+                if order.code.is_empty() { "-" } else { "yes" }
+            ));
+        }
+        notifs
     }
 }
 
-static ORDERS: Mutex<Orders> = Mutex::new(Orders(Vec::new()));
+static ORDERS: Mutex<Orders> = Mutex::new(Orders { list: Vec::new(), login_warned: false });
 
-pub fn current(now: Instant) -> Option<Order> {
-    ORDERS.lock().ok()?.current(now)
+fn order_url(id: &str) -> String {
+    if !id.is_empty() && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        format!("https://www.ifood.com.br/pedido/{id}/acompanhar")
+    } else {
+        "https://www.ifood.com.br/".to_string()
+    }
 }
 
-pub fn next_change(now: Instant) -> Option<Duration> {
-    ORDERS.lock().ok()?.next_change(now)
+fn order_label(order: &Order) -> String {
+    match (order.store.is_empty(), order.number.is_empty()) {
+        (false, false) => format!("{} #{}", order.store, order.number),
+        (false, true) => order.store.clone(),
+        (true, false) => format!("Pedido #{}", order.number),
+        (true, true) => "Pedido iFood".to_string(),
+    }
+}
+
+fn order_body(order: &Order) -> String {
+    let mut parts = vec![order_label(order)];
+    if !order.stage.is_final() {
+        if !order.eta.is_empty() {
+            parts.push(format!("Prev. {}", order.eta));
+        }
+        if !order.code.is_empty() {
+            parts.push(format!("Código {}", order.code));
+        }
+        if !order.driver.is_empty() {
+            if order.vehicle.is_empty() {
+                parts.push(order.driver.clone());
+            } else {
+                parts.push(format!("{} ({})", order.driver, order.vehicle));
+            }
+        }
+    }
+    parts.join(" · ")
 }
 
 /// Uma linha só, sem caracteres de controle, tamanho limitado.
@@ -333,19 +279,12 @@ fn clean(value: &str) -> String {
     value.chars().filter(|c| !c.is_control()).take(80).collect::<String>().trim().to_string()
 }
 
-/// "-23.55052,-46.63331" -> (latitude, longitude).
-fn spot(text: &str) -> Option<(f64, f64)> {
-    let (lat, lng) = text.split_once(',')?;
-    let (lat, lng) = (lat.trim().parse::<f64>().ok()?, lng.trim().parse::<f64>().ok()?);
-    (lat.abs() <= 85.0 && lng.abs() <= 180.0 && (lat, lng) != (0.0, 0.0)).then_some((lat, lng))
-}
-
 fn short(id: &str) -> &str {
     &id[..id.len().min(8)]
 }
 
-/// Começa a escutar a extensão. `wake` acorda a interface quando algo muda.
-pub fn start(wake: impl Fn() + Send + 'static) {
+/// Começa a escutar a extensão e encaminha novidades como notificações no notch.
+pub fn start() {
     let spawned = std::thread::Builder::new().name("ifood".into()).spawn(move || {
         extension::refresh();
         // A porta pode estar com a ilha anterior por um instante (ex.: logo
@@ -367,9 +306,14 @@ pub fn start(wake: impl Fn() + Send + 'static) {
         for stream in listener.incoming().flatten() {
             if let Some(body) = receive(stream) {
                 extension::heard();
-                let changed = ORDERS.lock().is_ok_and(|mut orders| orders.apply(&body, Instant::now()));
-                if changed {
-                    wake();
+                let notifs = ORDERS.lock().map(|mut orders| orders.apply(&body)).unwrap_or_default();
+                for notif in notifs {
+                    crate::notifications::push_external(
+                        String::from("iFood"),
+                        notif.title,
+                        notif.body,
+                        Some(notif.url),
+                    );
                 }
             }
         }
@@ -431,29 +375,6 @@ fn receive(stream: TcpStream) -> Option<String> {
     let _ = writer
         .write_all(format!("HTTP/1.1 {status}\r\n{cors}Content-Length: 0\r\nConnection: close\r\n\r\n").as_bytes());
     body
-}
-
-/// Abre a página do pedido no navegador padrão (ou o site, para o aviso de login).
-pub fn open_order(id: &str) {
-    let url = if id == LOGIN {
-        "https://www.ifood.com.br/".to_string()
-    } else {
-        // O número vem da extensão: só letras de a-f, números e traços.
-        if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
-            return;
-        }
-        format!("https://www.ifood.com.br/pedido/{id}/acompanhar")
-    };
-    crate::perf::line(format!("ifood: opening the order page {}", short(id)));
-    #[cfg(windows)]
-    unsafe {
-        use windows::core::{w, HSTRING, PCWSTR};
-        use windows::Win32::UI::Shell::ShellExecuteW;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        ShellExecuteW(None, w!("open"), &HSTRING::from(url), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
-    }
-    #[cfg(not(windows))]
-    let _ = url;
 }
 
 /// Os arquivos da extensão vão junto dentro do .exe. A ilha os coloca numa
@@ -594,85 +515,66 @@ mod tests {
     }
 
     #[test]
-    fn segue_o_pedido() {
+    fn notifica_apenas_novidades() {
         let mut orders = Orders::default();
-        let t0 = Instant::now();
-        assert!(orders.apply(&text("preparing", 0), t0));
-        let order = orders.current(t0).unwrap();
-        assert_eq!(
-            (order.stage, order.store.as_str(), order.eta.as_str()),
-            (Stage::Preparing, "Lanche Bom", "20:10-20:25")
-        );
+        let first = orders.apply(&text("preparing", 0));
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].title, "Em preparo");
+        assert_eq!(first[0].body, "Lanche Bom · Prev. 20:10-20:25");
+        assert_eq!(first[0].url, "https://www.ifood.com.br/pedido/abc123/acompanhar");
 
-        // A mesma coisa de novo (a repetição de 30 s): nada muda.
-        assert!(!orders.apply(&text("preparing", 0), t0 + Duration::from_secs(30)));
-        // Uma aba atrasada não faz voltar a etapa.
-        assert!(orders.apply(&text("shipping", 0), t0 + Duration::from_secs(40)));
-        assert!(!orders.apply(&text("preparing", 0), t0 + Duration::from_secs(50)));
-        assert_eq!(orders.current(t0).unwrap().stage, Stage::Shipping);
+        // Heartbeat repetido: nenhuma notificação.
+        assert!(orders.apply(&text("preparing", 0)).is_empty());
 
-        // Mensagem nova chama atenção.
-        let t1 = t0 + Duration::from_secs(60);
-        assert!(orders.apply(&text("shipping", 1), t1));
-        let order = orders.current(t1).unwrap();
-        assert!(order.new_chat && order.highlight(t1) > 0.99);
-        assert_eq!(order.highlight(t1 + HIGHLIGHT), 0.0);
+        // Avanço de etapa notifica; aba atrasada não volta etapa.
+        let adv = orders.apply(&text("shipping", 0));
+        assert_eq!(adv.len(), 1);
+        assert_eq!(adv[0].title, "A caminho");
+        assert!(orders.apply(&text("preparing", 0)).is_empty());
 
-        // Sem notícias por muito tempo, some.
-        assert!(orders.current(t1 + SILENT_LIMIT).is_none());
-    }
+        // Código e nova mensagem notificam uma vez cada.
+        let code_notif = orders.apply("order=abc123\nstage=shipping\ncode=4567");
+        assert_eq!(code_notif.len(), 1);
+        assert_eq!(code_notif[0].title, "Código de entrega: 4567");
+        assert!(orders.apply("order=abc123\nstage=shipping\ncode=4567").is_empty());
 
-    #[test]
-    fn entregue_some_depois_e_aba_fechada_some_na_hora() {
-        let mut orders = Orders::default();
-        let t0 = Instant::now();
-        orders.apply(&text("shipping", 0), t0);
-        orders.apply(&text("delivered", 0), t0);
-        assert_eq!(orders.current(t0).unwrap().stage, Stage::Delivered);
-        let later = t0 + FINAL_SHOW;
-        orders.apply(&text("delivered", 0), later);
-        assert!(orders.current(later).is_none());
+        let chat_notif = orders.apply(&text("shipping", 1));
+        assert_eq!(chat_notif.len(), 1);
+        assert_eq!(chat_notif[0].title, "Nova mensagem no iFood");
+        assert!(orders.apply(&text("shipping", 1)).is_empty());
 
-        orders.apply(&text("preparing", 0).replace("abc123", "other"), t0);
-        assert_eq!(orders.current(t0).unwrap().id, "other");
-        assert!(orders.apply("gone=other", t0));
-        assert_eq!(orders.current(t0).unwrap().id, "abc123");
-        // Pedido que já chega entregue (página de um pedido antigo): ignorado.
-        assert!(!orders.apply(&text("delivered", 0).replace("abc123", "old"), t0));
+        // Etapas finais notificam na primeira vez e depois silenciam.
+        let done = orders.apply(&text("delivered", 1));
+        assert_eq!(done.len(), 1);
+        assert_eq!(done[0].title, "Entregue");
+        assert!(orders.apply(&text("delivered", 1)).is_empty());
+
+        // Pedido que já chega entregue: ignorado.
+        assert!(orders.apply(&text("delivered", 0).replace("abc123", "old")).is_empty());
     }
 
     #[test]
     fn aviso_de_login() {
         let mut orders = Orders::default();
-        let t0 = Instant::now();
-        assert!(orders.apply("login=expired", t0));
-        assert!(orders.current(t0).unwrap().is_login());
-        // Repetido, não "muda" nada; um pedido de verdade passa na frente.
-        assert!(!orders.apply("login=expired", t0));
-        assert!(orders.apply(&text("preparing", 0), t0));
-        assert!(!orders.current(t0).unwrap().is_login());
+        let warn = orders.apply("login=expired");
+        assert_eq!(warn.len(), 1);
+        assert_eq!(warn[0].title, "Entre no iFood de novo");
+        assert_eq!(warn[0].url, "https://www.ifood.com.br/");
+        // Heartbeat repetido não notifica de novo.
+        assert!(orders.apply("login=expired").is_empty());
         // Ninguém finge ser o aviso.
-        assert!(!orders.apply("order=login\nstage=preparing", t0));
-        assert!(orders.apply("login=ok", t0));
-        assert!(orders.0.iter().all(|o| !o.is_login()));
-        // Navegador fechado: sem repetição, o aviso some sozinho.
-        orders.apply("login=expired", t0);
-        assert!(orders.current(t0 + SILENT_LIMIT).is_none_or(|o| !o.is_login()));
+        assert!(orders.apply("order=login\nstage=preparing").is_empty());
+        // Login voltou e expirou de novo: volta a notificar.
+        assert!(orders.apply("login=ok").is_empty());
+        assert_eq!(orders.apply("login=expired").len(), 1);
     }
 
     #[test]
     fn limpa_o_que_chega() {
         let mut orders = Orders::default();
-        let t0 = Instant::now();
-        orders.apply("order=x\nstage=hacker\neta=20:10<b>\ncode=12ab34\nchat=-5", t0);
-        let order = orders.current(t0).unwrap();
-        assert_eq!(
-            (order.stage, order.eta.as_str(), order.code.as_str(), order.chats),
-            (Stage::Unknown, "20:10", "1234", 0)
-        );
-        assert!(order.from.is_none());
-        orders.apply("order=x\nfrom=-23.55052,-46.63331\nto=0,0\ncourier=abc", t0);
-        let order = orders.current(t0).unwrap();
-        assert_eq!((order.from, order.to, order.courier), (Some((-23.55052, -46.63331)), None, None));
+        let out = orders.apply("order=x\nstage=hacker\neta=20:10<b>\ncode=12ab34\nchat=-5");
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].title, "Acompanhando pedido");
+        assert_eq!(out[0].body, "Pedido iFood · Prev. 20:10 · Código 1234");
     }
 }

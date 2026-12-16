@@ -5,7 +5,7 @@
 //! do `wpndatabase.db` usando a `winsqlite3.dll` nativa do sistema em modo leitura.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -20,15 +20,40 @@ pub struct Notification {
     pub aumid: String,
     pub title: String,
     pub body: String,
+    pub url: Option<String>,
 }
+
+type WakeCallback = Box<dyn Fn() + Send>;
 
 static QUEUE: Mutex<VecDeque<Notification>> = Mutex::new(VecDeque::new());
 static STARTED: AtomicBool = AtomicBool::new(false);
+static WAKE: Mutex<Option<WakeCallback>> = Mutex::new(None);
+static NEXT_EXTERNAL_ID: AtomicU64 = AtomicU64::new(1_000_000_000);
+
+fn notify_wake() {
+    if let Ok(guard) = WAKE.lock() {
+        if let Some(wake) = guard.as_ref() {
+            wake();
+        }
+    }
+}
+
+/// Enfileira uma notificação externa (ex.: extensão do navegador) e acorda a interface.
+#[allow(dead_code)]
+pub fn push_external(app: String, title: String, body: String, url: Option<String>) {
+    let id = NEXT_EXTERNAL_ID.fetch_add(1, Ordering::Relaxed);
+    crate::perf::line(format!("notif: external #{id} {app} — {title}"));
+    enqueue(Notification { id, app, aumid: String::new(), title, body, url });
+    notify_wake();
+}
 
 /// Inicia a thread de fundo que escuta novas notificações do Windows.
 /// `wake` acorda a interface sempre que uma nova notificação entra na fila.
 #[allow(dead_code)]
 pub fn start(wake: impl Fn() + Send + 'static) {
+    if let Ok(mut guard) = WAKE.lock() {
+        *guard = Some(Box::new(wake));
+    }
     if STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -41,14 +66,13 @@ pub fn start(wake: impl Fn() + Send + 'static) {
                 aumid: "WhatsApp".into(),
                 title: "Lucas".into(),
                 body: "Bora jogar uma partida agora? Ja estou no Discord te esperando.".into(),
+                url: None,
             });
-            wake();
+            notify_wake();
             return;
         }
         #[cfg(windows)]
-        win::watch_loop(wake);
-        #[cfg(not(windows))]
-        let _ = wake;
+        win::watch_loop(notify_wake);
     });
     if let Err(err) = spawned {
         crate::perf::line(format!("notifications: could not start thread ({err})"));
@@ -415,6 +439,7 @@ mod win {
                                 aumid,
                                 title,
                                 body,
+                                url: None,
                             });
                         }
                     }
@@ -563,6 +588,15 @@ mod win {
     }
 
     pub fn open_app(notif: &Notification) {
+        if let Some(url) = notif.url.as_deref().map(str::trim) {
+            if url.starts_with("https://") && !url.chars().any(|c| matches!(c, '"' | '\r' | '\n' | '\0')) {
+                let target = HSTRING::from(url);
+                unsafe {
+                    ShellExecuteW(None, w!("open"), &target, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+                }
+                return;
+            }
+        }
         let aumid = notif.aumid.trim();
         if aumid.is_empty() || aumid.chars().any(|c| matches!(c, '"' | '\r' | '\n' | '\0')) {
             return;

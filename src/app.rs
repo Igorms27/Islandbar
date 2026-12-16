@@ -12,8 +12,7 @@ use crate::alarm::{self, Alarm};
 use crate::anim::{meter, smoothstep, Spring};
 use crate::backend::{Backend, Command, Device, Snapshot, System, TempSource};
 use crate::battery::{self, AlertTracker, LowBatteryAlert, PanelBatteries, Peripheral};
-use crate::delivery::{self, Order, Stage};
-use crate::map::{self, Map};
+use crate::delivery;
 use crate::notifications;
 use crate::pet;
 use crate::platform;
@@ -45,9 +44,6 @@ const FOOTER_HEIGHT: f32 = 30.0;
 const BATTERY_ROW_HEIGHT: f32 = 30.0;
 const BATTERIES_PER_ROW: usize = 3;
 const MAX_STRIP_BATTERIES: usize = 6;
-/// Pílula lateral do pedido do iFood.
-const ORDER_PILL_HEIGHT: f32 = 30.0;
-const ORDER_PILL_GAP: f32 = 8.0;
 const WELCOME_SIZE: Vec2 = vec2(400.0, 548.0);
 const MAX_APPS: usize = 7;
 /// Fileira de botões para escolher a saída de som ou o microfone.
@@ -73,13 +69,6 @@ const RINGING_SIZE: Vec2 = vec2(360.0, 76.0);
 const NOTIF_SIZE: Vec2 = vec2(410.0, 118.0);
 /// Quanto tempo uma notificação fica visível sem o mouse em cima.
 const NOTIF_SECONDS: f32 = 5.5;
-/// Janela do pedido do iFood (abre ao clicar na pílula do pedido).
-const ORDER_WIDTH: f32 = 420.0;
-/// Até o começo do mapa: cabeçalho, etapa e a linha do andamento.
-const ORDER_TOP: f32 = 118.0;
-const ORDER_MAP_HEIGHT: f32 = 170.0;
-/// Sem os pontos do mapa: um desenho loja → você no lugar.
-const ORDER_ROUTE_HEIGHT: f32 = 64.0;
 /// Depois de um clique num dispositivo, quanto tempo esperar o Windows confirmar.
 const DEVICE_PENDING: Duration = Duration::from_secs(2);
 const BARS: usize = 5;
@@ -108,10 +97,6 @@ const SOUND: f32 = 0.005;
 /// Tempo sem uso até devolver ao Windows a memória que ficou parada.
 const TRIM_AFTER: Duration = Duration::from_secs(30);
 
-/// Vermelho da pílula do pedido (cor de comida/entrega).
-const FOOD: Color32 = Color32::from_rgb(234, 29, 44);
-/// Previsão de entrega que já passou.
-const LATE: Color32 = Color32::from_rgb(255, 159, 10);
 const MASTER_KEY: &str = "\0master";
 const THEME_POLL: Duration = Duration::from_secs(5);
 
@@ -121,7 +106,6 @@ struct Palette {
     notch_bg: Color32,
     surface_subtle: Color32,
     surface_hover: Color32,
-    surface_card: Color32,
     sheen: Color32,
     border: Color32,
     border_strong: Color32,
@@ -145,7 +129,6 @@ impl Palette {
                 notch_bg: Color32::from_rgba_unmultiplied(28, 30, 36, 224),
                 surface_subtle: Color32::from_rgba_unmultiplied(255, 255, 255, 16),
                 surface_hover: Color32::from_rgba_unmultiplied(255, 255, 255, 26),
-                surface_card: Color32::from_rgba_unmultiplied(44, 46, 54, 215),
                 sheen: Color32::from_rgba_unmultiplied(255, 255, 255, 14),
                 border: Color32::from_rgba_unmultiplied(255, 255, 255, 26),
                 border_strong: Color32::from_rgba_unmultiplied(255, 255, 255, 48),
@@ -164,7 +147,6 @@ impl Palette {
                 notch_bg: Color32::from_rgba_unmultiplied(246, 248, 252, 232),
                 surface_subtle: Color32::from_rgba_unmultiplied(0, 0, 0, 11),
                 surface_hover: Color32::from_rgba_unmultiplied(0, 0, 0, 19),
-                surface_card: Color32::from_rgba_unmultiplied(255, 255, 255, 230),
                 sheen: Color32::from_rgba_unmultiplied(255, 255, 255, 90),
                 border: Color32::from_rgba_unmultiplied(0, 0, 0, 24),
                 border_strong: Color32::from_rgba_unmultiplied(0, 0, 0, 40),
@@ -203,8 +185,6 @@ enum Mode {
     Ringing,
     /// Cartão expansível de notificação do Windows.
     Notification,
-    /// Janela do pedido do iFood: etapa, previsão, mapa.
-    Order,
 }
 
 pub struct IslandApp {
@@ -231,26 +211,10 @@ pub struct IslandApp {
     reveal: Spring,
     /// Tempo com o mouse fora antes de recolher o notch.
     hide_timer: f32,
-    /// 0 = sem pedido, 1 = pílula do pedido do iFood aberta (à esquerda da ilha).
-    order: Spring,
-    order_width: Spring,
-    order_height: Spring,
-    /// Último pedido visto (continua desenhado enquanto a pílula fecha).
-    last_order: Option<Order>,
-    /// Novidade do pedido que já ganhou o "pulinho" da pílula.
-    order_bumped: Option<Instant>,
     /// O botão da extensão do iFood já foi clicado no cartão inicial.
     extension_opened: bool,
     /// A extensão do iFood já está instalada (conferido ao abrir o cartão inicial).
     extension_installed: bool,
-    /// Onde a pílula (ou janela) do pedido estava no último quadro (para o mouse e o clique).
-    order_rect: Option<Rect>,
-    /// Mouse em cima da pílula do pedido.
-    order_hovered: bool,
-    /// 0..1, quanto a pílula do pedido já abriu na janela do pedido.
-    order_open: Spring,
-    /// Os pedacinhos do mapa da janela do pedido.
-    map: Map,
 
     hud_timer: f32,
     leave_timer: f32,
@@ -356,7 +320,7 @@ impl IslandApp {
         let pinned = std::env::var_os("ISLANDBAR_MODE").is_some();
         let wake = |ctx: egui::Context| move || ctx.request_repaint_after(Duration::from_millis(1));
         platform::watch_cursor(wake(cc.egui_ctx.clone()));
-        delivery::start(wake(cc.egui_ctx.clone()));
+        delivery::start();
         weather::start(wake(cc.egui_ctx.clone()));
         battery::start(wake(cc.egui_ctx.clone()));
         notifications::start(wake(cc.egui_ctx.clone()));
@@ -375,17 +339,8 @@ impl IslandApp {
             hover: Spring::smooth(0.0),
             reveal: Spring::bouncy(if mode == Mode::Collapsed && !pinned && settings.auto_hide { 0.0 } else { 1.0 }),
             hide_timer: 0.0,
-            order: Spring::bouncy(0.0),
-            order_width: Spring::bouncy(160.0),
-            order_height: Spring::bouncy(ORDER_PILL_HEIGHT),
-            last_order: None,
-            order_bumped: None,
             extension_opened: false,
             extension_installed: mode == Mode::Welcome && delivery::extension::installed(),
-            order_rect: None,
-            order_hovered: false,
-            order_open: Spring::smooth(0.0),
-            map: Map::new(wake(cc.egui_ctx.clone())),
             hud_timer: if mode == Mode::Hud { f32::INFINITY } else { 0.0 },
             leave_timer: 0.0,
             uptime: 0.0,
@@ -453,21 +408,13 @@ impl IslandApp {
     }
 
     /// O mouse está na faixa superior do gatilho ou em cima de uma parte visível da ilha?
-    fn cursor_inside(
-        &self,
-        ctx: &egui::Context,
-        trigger: Rect,
-        island: Option<Rect>,
-        order_area: Option<Rect>,
-    ) -> bool {
-        let contains = |p: Pos2| {
-            trigger.contains(p) || [island, order_area].into_iter().flatten().any(|r| r.expand(6.0).contains(p))
-        };
+    fn cursor_inside(&self, ctx: &egui::Context, trigger: Rect, island: Option<Rect>) -> bool {
+        let contains = |p: Pos2| trigger.contains(p) || island.is_some_and(|r| r.expand(6.0).contains(p));
 
         #[cfg(windows)]
         {
-            // O vigia do mouse confere um retângulo só: o gatilho no topo mais as peças visíveis.
-            let hit = [island, order_area].into_iter().flatten().fold(trigger, |acc, r| acc.union(r.expand(6.0)));
+            // O vigia do mouse confere um retângulo só: o gatilho no topo mais a ilha visível.
+            let hit = island.map_or(trigger, |r| trigger.union(r.expand(6.0)));
 
             let inner = ctx.input(|i| i.viewport().inner_rect);
             if let Some(inner) = inner {
@@ -493,7 +440,7 @@ impl IslandApp {
     fn target_size(&self, snap: &Snapshot, strip_len: usize) -> Vec2 {
         match self.mode {
             Mode::Welcome => WELCOME_SIZE,
-            Mode::Collapsed | Mode::Order => {
+            Mode::Collapsed => {
                 // Sem música o notch mostra o uso do PC.
                 let stats = snap.media.is_none() && self.notice_timer <= 0.0;
                 let shown = if stats { self.pill_stats(&snap.system).len() as f32 } else { 0.0 };
@@ -594,16 +541,6 @@ impl eframe::App for IslandApp {
             std::process::exit(0);
         }
         let snap = self.backend.snapshot();
-        // O pedido do iFood (se uma aba do navegador está mostrando um).
-        let current_order = delivery::current(now);
-        if current_order.is_some() {
-            self.last_order = current_order.clone();
-        } else {
-            if self.mode == Mode::Order {
-                self.mode = Mode::Collapsed;
-            }
-            self.map.clear();
-        }
         // Atualização baixada: reinicia quando a ilha não está em uso. Durante
         // um jogo espera ele fechar, para a troca não atrapalhar a partida.
         // (Um alarme marcado continua depois de reiniciar; só espera se estiver tocando.)
@@ -659,12 +596,9 @@ impl eframe::App for IslandApp {
         }
 
         // --- Notificações do Windows no notch ---
-        if self.settings.notifications
-            && snap.game.is_none()
-            && !self.ghost
-            && matches!(self.mode, Mode::Collapsed | Mode::Notification)
-        {
-            if let Some(notif) = notifications::current() {
+        if snap.game.is_none() && !self.ghost && matches!(self.mode, Mode::Collapsed | Mode::Notification) {
+            let next = notifications::current().filter(|n| self.settings.notifications || n.app == "iFood");
+            if let Some(notif) = next {
                 let is_new = self.active_notif.as_ref().is_none_or(|cur| cur.id != notif.id);
                 if is_new || self.mode != Mode::Notification {
                     self.active_notif = Some(notif);
@@ -699,12 +633,7 @@ impl eframe::App for IslandApp {
         let pointer_down = ctx.input(|i| i.pointer.any_down());
         let prev_visible = self.reveal.value > 0.05 || force_visible;
         let prev_island = prev_visible.then(|| notch_rect(middle, w, h, self.reveal.value));
-        // A pílula (ou janela) do pedido também conta quando o notch está visível.
-        let order_area = prev_visible
-            .then_some(self.order_rect)
-            .flatten()
-            .filter(|_| matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Expanded | Mode::Order));
-        let hovered = self.cursor_inside(&ctx, trigger, prev_island, order_area);
+        let hovered = self.cursor_inside(&ctx, trigger, prev_island);
 
         if force_visible || hovered || pointer_down {
             self.hide_timer = 0.0;
@@ -726,7 +655,7 @@ impl eframe::App for IslandApp {
         // cliques passarem) até o mouse sair de cima. Dá para soltar o Ctrl e
         // clicar normalmente no que estava atrás.
         let can_ghost = notch_visible
-            && matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Expanded | Mode::Order)
+            && matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Expanded)
             && self.editing.is_none();
         if hovered && can_ghost && !self.ghost && platform::ctrl_over_island() {
             self.ghost = true;
@@ -745,13 +674,9 @@ impl eframe::App for IslandApp {
         // cursor 1 pixel (alternando o lado, para ele não sair do lugar): o
         // Windows avisa a janela da posição nova e o clique passa a valer.
         self.nudge_cooldown = (self.nudge_cooldown - dt).max(0.0);
-        let pointer_known = ctx.pointer_latest_pos().is_some_and(|p| {
-            trigger.contains(p)
-                || [notch_visible.then_some(island), order_area]
-                    .into_iter()
-                    .flatten()
-                    .any(|r| r.expand(8.0).contains(p))
-        });
+        let pointer_known = ctx
+            .pointer_latest_pos()
+            .is_some_and(|p| trigger.contains(p) || (notch_visible && island.expand(8.0).contains(p)));
         if cfg!(windows) && hovered && notch_visible && !pointer_known && self.nudge_cooldown == 0.0 {
             self.nudge_step = -self.nudge_step;
             platform::nudge_cursor(self.nudge_step);
@@ -788,16 +713,6 @@ impl eframe::App for IslandApp {
                     self.mode = Mode::Collapsed;
                 }
             }
-            Mode::Order => {
-                if hovered || pointer_down {
-                    self.leave_timer = 0.0;
-                } else {
-                    self.leave_timer += dt;
-                    if self.leave_timer > LEAVE_SECONDS && !self.pinned {
-                        self.mode = Mode::Collapsed;
-                    }
-                }
-            }
             Mode::Notification => {
                 if !hovered && !pointer_down {
                     self.notif_timer -= dt;
@@ -805,7 +720,9 @@ impl eframe::App for IslandApp {
                         if let Some(notif) = self.active_notif.as_ref() {
                             notifications::dismiss(notif.id);
                         }
-                        if let Some(next) = notifications::current() {
+                        if let Some(next) =
+                            notifications::current().filter(|n| self.settings.notifications || n.app == "iFood")
+                        {
                             self.active_notif = Some(next);
                             self.notif_timer = NOTIF_SECONDS;
                         } else {
@@ -817,7 +734,6 @@ impl eframe::App for IslandApp {
             Mode::Collapsed | Mode::Welcome | Mode::Ringing => {}
         }
 
-        let pointer_on_order = order_area.is_some_and(|r| ctx.pointer_latest_pos().is_some_and(|p| r.contains(p)));
         let has_play = snap.media.is_some()
             && self.mode == Mode::Collapsed
             && notch_visible
@@ -826,33 +742,11 @@ impl eframe::App for IslandApp {
         let play_btn_rect =
             has_play.then(|| Rect::from_center_size(pos2(island.left() + 56.0, island.center().y), Vec2::splat(22.0)));
         let pointer_on_play = play_btn_rect.is_some_and(|r| ctx.pointer_latest_pos().is_some_and(|p| r.contains(p)));
-        if notch_visible
-            && matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Order)
-            && !pointer_on_order
-            && !pointer_on_play
-        {
+        if notch_visible && matches!(self.mode, Mode::Collapsed | Mode::Hud) && !pointer_on_play {
             let click = ui.interact(island, ui.scope_id().with("island"), Sense::click());
             if click.clicked() {
                 self.mode = Mode::Expanded;
                 self.leave_timer = 0.0;
-            }
-            if click.hovered() {
-                ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
-        }
-        // Clique na pílula do pedido: abre a janela do pedido a partir dela mesma.
-        self.order_hovered = false;
-        if let Some(area) = order_area.filter(|_| !self.ghost && self.mode != Mode::Order) {
-            let click = ui.interact(area, ui.scope_id().with("order"), Sense::click());
-            self.order_hovered = click.hovered();
-            if click.clicked() {
-                if self.last_order.as_ref().is_some_and(Order::is_login) {
-                    // O aviso de login vencido: abre o site do iFood para entrar.
-                    delivery::open_order(delivery::LOGIN);
-                } else {
-                    self.mode = Mode::Order;
-                    self.leave_timer = 0.0;
-                }
             }
             if click.hovered() {
                 ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -879,7 +773,7 @@ impl eframe::App for IslandApp {
 
         self.open.target = if self.mode == Mode::Expanded { 1.0 } else { 0.0 };
         self.hud.target = if self.mode == Mode::Hud { 1.0 } else { 0.0 };
-        self.hover.target = if hovered && !pointer_on_order { 1.0 } else { 0.0 };
+        self.hover.target = if hovered { 1.0 } else { 0.0 };
         self.open.update(dt);
         self.welcome.target = if self.mode == Mode::Welcome { 1.0 } else { 0.0 };
         self.welcome.update(dt);
@@ -890,8 +784,6 @@ impl eframe::App for IslandApp {
         self.page.update(dt);
         self.ghost_fade.target = if self.ghost { 1.0 } else { 0.0 };
         self.ghost_fade.update(dt);
-        self.order_open.target = if self.mode == Mode::Order { 1.0 } else { 0.0 };
-        self.order_open.update(dt);
 
         // Digitação do alarme: termina se o painel fechou, saiu da página, ou
         // se você clicou em outro programa (ele ficou com o teclado).
@@ -921,7 +813,6 @@ impl eframe::App for IslandApp {
         }
         let pal = Palette::from_theme(self.theme);
         let reveal_alpha = smoothstep(self.reveal.value);
-        let mut order_highlight = false;
         if reveal_alpha > 0.01 {
             let mut painter = ui.painter().clone();
             // Saindo da frente (Ctrl) ou escondido no topo: tudo vai sumindo junto.
@@ -962,10 +853,6 @@ impl eframe::App for IslandApp {
             if notif_a > 0.01 {
                 self.draw_notification(ui, &content, island, &pal, notif_a);
             }
-
-            order_highlight = self.draw_order_pill(ui, &painter, island, current_order.as_ref(), &pal, now, time, dt);
-        } else {
-            self.order_rect = None;
         }
 
         // --- Quando redesenhar ---
@@ -977,10 +864,6 @@ impl eframe::App for IslandApp {
             &self.hover,
             &self.reveal,
             &self.welcome,
-            &self.order,
-            &self.order_width,
-            &self.order_height,
-            &self.order_open,
             &self.ring,
             &self.notif_anim,
             &self.page,
@@ -1016,7 +899,7 @@ impl eframe::App for IslandApp {
         self.resting = false;
         if busy {
             ctx.request_repaint();
-        } else if hover_refresh || dancing || swinging || gesturing || order_highlight || notif_ticking {
+        } else if hover_refresh || dancing || swinging || gesturing || notif_ticking {
             ctx.request_repaint_after(AMBIENT_FRAME);
         } else {
             // Nada se mexendo: dorme até alguém avisar que algo mudou.
@@ -1036,10 +919,6 @@ impl eframe::App for IslandApp {
             // Acorda para o próximo gesto do pet.
             if let Some(next) = pet_next {
                 wait = wait.min(Duration::from_secs_f64(next));
-            }
-            // E quando o pedido do iFood deve sumir sozinho.
-            if let Some(next) = delivery::next_change(now) {
-                wait = wait.min(next.max(Duration::from_millis(1)));
             }
             ctx.request_repaint_after(wait);
         }
@@ -2216,357 +2095,6 @@ impl IslandApp {
         }
     }
 
-    /// Pílula do pedido do iFood, à esquerda da ilha: logo, etapa, previsão,
-    /// código de entrega e mensagens. Ao clicar, ela mesma se abre na janela
-    /// do pedido (sem mexer na pílula central). Devolve se está chamando
-    /// atenção (acabou de ter novidade), para a ilha desenhar a animação.
-    #[allow(clippy::too_many_arguments)]
-    fn draw_order_pill(
-        &mut self,
-        ui: &mut Ui,
-        painter: &Painter,
-        island: Rect,
-        current: Option<&Order>,
-        pal: &Palette,
-        now: Instant,
-        time: f32,
-        dt: f32,
-    ) -> bool {
-        let win_width = painter.clip_rect().width();
-        // Espaço até a beirada esquerda da janela (pela largura final da ilha,
-        // para não ficar trocando no meio da animação).
-        let room = win_width / 2.0 - self.width.target / 2.0 - ORDER_PILL_GAP - 14.0;
-        // Continua visível mesmo com o painel central aberto (desde que caiba na tela).
-        let visible = current.is_some()
-            && matches!(self.mode, Mode::Collapsed | Mode::Hud | Mode::Expanded | Mode::Order)
-            && (self.mode != Mode::Expanded || room >= 90.0);
-        self.order.target = if visible { 1.0 } else { 0.0 };
-        // Novidade: a pílula dá um pulinho (quando fechada).
-        if let Some(changed) = current.and_then(|o| o.changed) {
-            if visible && self.mode != Mode::Order && self.order_bumped != Some(changed) && self.order.value > 0.9 {
-                self.order.value = 0.82;
-            }
-            if self.order.value > 0.5 || !visible {
-                self.order_bumped = Some(changed);
-            }
-        }
-        self.order.update(dt);
-        let grow = self.order.value;
-        if grow <= 0.01 || !visible {
-            self.order_rect = None;
-        }
-        if grow <= 0.01 {
-            self.order_width.finish();
-            self.order_height.finish();
-            return false;
-        }
-        let Some(order) = self.last_order.clone() else { return false };
-        // A novidade aparece na cor de destaque da ilha por alguns segundos.
-        let highlight = if visible { order.highlight(now) } else { 0.0 };
-        let stage_color = if order.is_login() {
-            LATE.lerp_to_gamma(pal.text, 0.25)
-        } else {
-            pal.text.lerp_to_gamma(pal.accent, highlight)
-        };
-
-        // Trechos depois do logo: (texto, tamanho, cor, é o balão de mensagens).
-        let stage = (order.stage.text().to_string(), 12.5, stage_color, false);
-        let eta = (!order.eta.is_empty() && order.stage < Stage::Arrived).then(|| {
-            let color = if eta_passed(&order.eta) { LATE } else { pal.text_dim };
-            (order.eta.replace('-', "–"), 12.0, color, false)
-        });
-        let code = (order.stage.on_the_way() && !order.code.is_empty())
-            .then(|| (format!("código {}", order.code), 12.0, pal.text_dim.lerp_to_gamma(pal.text, 0.5), false));
-        let chat_color = if order.new_chat && highlight > 0.0 { pal.accent } else { pal.text_dim };
-        let chat = (order.chats > 0).then(|| (order.chats.to_string(), 11.5, chat_color, true));
-        let logo = ifood_logo_width(painter, 1.0);
-        let (padding, gap, bubble) = (9.0, 10.0, 18.0);
-        // Se faltar espaço na pílula, sai primeiro a previsão, depois as
-        // mensagens, depois o código.
-        let mut galleys = Vec::new();
-        let mut content = 0.0;
-        for drop in 0..4 {
-            let parts = [Some(stage.clone()), eta.clone().filter(|_| drop < 1), code.clone().filter(|_| drop < 3)]
-                .into_iter()
-                .chain([chat.clone().filter(|_| drop < 2)])
-                .flatten();
-            galleys = parts
-                .map(|(text, size, color, is_chat)| {
-                    (painter.layout_no_wrap(text, FontId::proportional(size), color), color, is_chat)
-                })
-                .collect();
-            content = logo
-                + galleys
-                    .iter()
-                    .map(|(g, _, is_chat)| gap + g.size().x + if *is_chat { bubble } else { 0.0 })
-                    .sum::<f32>();
-            if content + padding + 14.0 <= room {
-                break;
-            }
-        }
-        let pill_w = (((content + padding + 14.0) / 8.0).ceil() * 8.0).min(room.max(80.0));
-        if self.mode == Mode::Order {
-            self.order_width.target = ORDER_WIDTH.min((win_width - 24.0).max(240.0));
-            self.order_height.target = order_panel_height(Some(&order));
-        } else {
-            self.order_width.target = pill_w;
-            self.order_height.target = ORDER_PILL_HEIGHT;
-        }
-        self.order_width.update(dt);
-        self.order_height.update(dt);
-
-        let open = smoothstep(self.order_open.value);
-        let size = vec2(
-            (self.order_width.value * grow.min(1.15)).max(8.0),
-            (self.order_height.value * grow.clamp(0.0, 1.0)).max(8.0),
-        );
-        let right = island.left() - ORDER_PILL_GAP * grow.min(1.0);
-        let left = (right - size.x).max(12.0);
-        let pill_top = island.top() + (PILL_HEIGHT - ORDER_PILL_HEIGHT) / 2.0;
-        let top = pill_top + (island.top() + 6.0 * open - pill_top) * open;
-        let rect = Rect::from_min_size(pos2(left, top), size);
-        if visible {
-            self.order_rect = Some(rect);
-        }
-        let radius = 10.0 + 4.0 * open;
-        let pill_alpha = smoothstep((grow - 0.55) / 0.45) * (1.0 - open * 2.0).clamp(0.0, 1.0);
-
-        // Mesmo visual Acrylic Glass Windows 11 do notch.
-        painter.add(
-            Shadow {
-                offset: [0, (4.0 + 2.0 * open).round() as i8],
-                blur: (14.0 + 4.0 * open).round() as u8,
-                spread: 0,
-                color: Color32::from_black_alpha((pal.shadow_alpha as f32 * grow.min(1.0)) as u8),
-            }
-            .as_shape(rect, radius),
-        );
-        let fill = if self.order_hovered && self.mode != Mode::Order { pal.surface_card } else { pal.notch_bg };
-        painter.rect_filled(rect, radius, fill);
-        painter.rect_stroke(rect, radius, Stroke::new(1.0, pal.border_strong), StrokeKind::Inside);
-
-        let p = painter.with_clip_rect(rect.shrink(1.0));
-        if pill_alpha > 0.01 {
-            let center_y = rect.top() + ORDER_PILL_HEIGHT / 2.0;
-            let mut x = rect.left() + padding;
-            draw_ifood_logo(&p, pos2(x, center_y), 1.0, pill_alpha);
-            x += logo + gap;
-            for (galley, color, is_chat) in galleys {
-                if is_chat {
-                    draw_chat(&p, pos2(x + 6.5, center_y), fade(color, pill_alpha));
-                    x += bubble;
-                }
-                let pos = pos2(x, center_y - galley.size().y / 2.0);
-                x += galley.size().x + gap;
-                p.galley_with_override_text_color(pos, galley, fade(color, pill_alpha));
-            }
-        }
-        if open > 0.01 {
-            self.draw_order_panel(ui, &p, rect, pal, open, now, time);
-        }
-        highlight > 0.0
-    }
-
-    /// Janela do pedido: loja, etapa, previsão, andamento, mapa e entregador.
-    #[allow(clippy::too_many_arguments)]
-    fn draw_order_panel(
-        &mut self,
-        ui: &mut Ui,
-        p: &Painter,
-        island: Rect,
-        pal: &Palette,
-        open: f32,
-        now: Instant,
-        time: f32,
-    ) {
-        let Some(order) = self.last_order.clone() else { return };
-        let interactive = self.mode == Mode::Order;
-        let a = smoothstep(open * 1.6 - 0.4);
-        let left = island.left() + PADDING;
-        let right = island.right() - PADDING;
-        let top = island.top() + PADDING;
-
-        // Cabeçalho: logo, loja e número do pedido.
-        let logo = ifood_logo_width(p, 1.2);
-        draw_ifood_logo(p, pos2(left, top + 11.0), 1.2, a);
-        let number = (!order.number.is_empty()).then(|| format!("Pedido nº {}", order.number));
-        let number_width = number.as_ref().map_or(0.0, |n| {
-            p.text(pos2(right, top + 11.0), Align2::RIGHT_CENTER, n, FontId::proportional(11.5), fade(pal.text_dim, a))
-                .width()
-                + 12.0
-        });
-        let store = if order.store.is_empty() { "Seu pedido" } else { &order.store };
-        let x = left + logo + 10.0;
-        text_fit(p, pos2(x, top + 11.0), Align2::LEFT_CENTER, store, 15.0, fade(pal.text, a), right - number_width - x);
-
-        // Etapa (grande) e previsão de entrega.
-        let highlight = order.highlight(now);
-        let stage_color =
-            if order.stage == Stage::Cancelled { LATE } else { pal.text.lerp_to_gamma(pal.accent, highlight) };
-        p.text(
-            pos2(left, top + 50.0),
-            Align2::LEFT_CENTER,
-            order.stage.text(),
-            FontId::proportional(20.0),
-            fade(stage_color, a),
-        );
-        if !order.eta.is_empty() && order.stage < Stage::Arrived {
-            let late = eta_passed(&order.eta);
-            let label = if late { "Previsão (atrasado)" } else { "Previsão de entrega" };
-            p.text(
-                pos2(right, top + 41.0),
-                Align2::RIGHT_CENTER,
-                label,
-                FontId::proportional(10.5),
-                fade(pal.text_dim, a),
-            );
-            let color = if late { LATE } else { pal.text };
-            let eta = order.eta.replace('-', " – ");
-            p.text(pos2(right, top + 58.0), Align2::RIGHT_CENTER, eta, FontId::proportional(15.0), fade(color, a));
-        }
-
-        draw_order_steps(p, left, right, top + 86.0, order.stage, pal, a);
-
-        // Mapa (com os pontos que o site informou) ou o desenho loja → você.
-        let has_map = order.from.is_some() || order.to.is_some() || order.courier.is_some();
-        let height = if has_map { ORDER_MAP_HEIGHT } else { ORDER_ROUTE_HEIGHT };
-        let area = Rect::from_min_size(pos2(left, top + ORDER_TOP), vec2(right - left, height));
-        if has_map {
-            self.draw_order_map(ui.ctx(), p, area, &order, pal, a, time);
-        } else {
-            draw_route(p, area, order.stage, pal, a, time);
-        }
-
-        // Entregador, código e mensagens.
-        let mut chips = Vec::new();
-        if !order.driver.is_empty() {
-            let vehicle = if order.vehicle.is_empty() { String::new() } else { format!(" · {}", order.vehicle) };
-            chips.push((format!("{}{vehicle}", order.driver), pal.text));
-        } else if order.stage < Stage::Shipping && !order.stage.is_final() {
-            chips.push(("Entregador ainda não definido".to_string(), pal.text_dim));
-        }
-        if !order.code.is_empty() && !order.stage.is_final() {
-            chips.push((format!("Código {}", order.code), pal.text));
-        }
-        if order.chats > 0 {
-            let text = if order.chats == 1 { "1 mensagem".to_string() } else { format!("{} mensagens", order.chats) };
-            let color = if order.new_chat && highlight > 0.0 { pal.accent } else { pal.text };
-            chips.push((text, color));
-        }
-        let mut x = left;
-        let cy = area.bottom() + 12.0 + 14.0;
-        for (text, color) in chips {
-            let galley = p.layout_no_wrap(text, FontId::proportional(12.0), color);
-            let chip = Rect::from_min_size(pos2(x, cy - 13.0), vec2(galley.size().x + 20.0, 26.0));
-            if chip.right() > right {
-                break;
-            }
-            p.rect_filled(chip, 6.0, fade(pal.surface_subtle, a));
-            p.rect_stroke(chip, 6.0, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
-            p.galley_with_override_text_color(chip.center() - galley.size() / 2.0, galley, fade(color, a));
-            x = chip.right() + 8.0;
-        }
-
-        // Rodapé: abrir a página do pedido no navegador.
-        let button = Rect::from_min_max(
-            pos2(right - 150.0, island.bottom() - PADDING - 30.0),
-            pos2(right, island.bottom() - PADDING),
-        );
-        if text_button(ui, p, "order-open", button, "Abrir no navegador", false, pal, a, interactive) {
-            delivery::open_order(&order.id);
-        }
-    }
-
-    /// Mapa da janela do pedido: loja, sua casa e o entregador (o que o site informar).
-    #[allow(clippy::too_many_arguments)]
-    fn draw_order_map(
-        &mut self,
-        ctx: &egui::Context,
-        p: &Painter,
-        area: Rect,
-        order: &Order,
-        pal: &Palette,
-        a: f32,
-        time: f32,
-    ) {
-        self.map.receive(ctx);
-        let points: Vec<(f64, f64)> = [order.from, order.to, order.courier].into_iter().flatten().collect();
-        let Some((z, center)) = map::frame(&points, area.width() as f64, area.height() as f64) else { return };
-        let origin = (center.0 - area.width() as f64 / 2.0, center.1 - area.height() as f64 / 2.0);
-        p.rect_filled(area, 10.0, fade(Color32::from_rgb(26, 26, 30), a));
-
-        // Os azulejos que cobrem o retângulo (os que ainda não chegaram ficam no fundo cinza).
-        let clip = p.with_clip_rect(area.intersect(p.clip_rect()));
-        let count = 1i64 << z;
-        let tiles = |from: f64, size: f32| {
-            (from / map::TILE).floor() as i64..=((from + size as f64) / map::TILE).floor() as i64
-        };
-        for ty in tiles(origin.1, area.height()) {
-            if !(0..count).contains(&ty) {
-                continue;
-            }
-            for tx in tiles(origin.0, area.width()) {
-                let tile = map::Tile { z, x: tx.rem_euclid(count) as u32, y: ty as u32 };
-                if let Some(texture) = self.map.tile(tile) {
-                    let min = area.min
-                        + vec2((tx as f64 * map::TILE - origin.0) as f32, (ty as f64 * map::TILE - origin.1) as f32);
-                    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-                    clip.image(
-                        texture.id(),
-                        Rect::from_min_size(min, Vec2::splat(map::TILE as f32)),
-                        uv,
-                        fade(Color32::WHITE, a),
-                    );
-                }
-            }
-        }
-
-        let at = |point: (f64, f64)| {
-            let (x, y) = map::project(point, z);
-            area.min + vec2((x - origin.0) as f32, (y - origin.1) as f32)
-        };
-        if let (Some(from), Some(to)) = (order.from, order.to) {
-            clip.extend(Shape::dashed_line(
-                &[at(from), at(to)],
-                Stroke::new(1.5, fade(Color32::WHITE, a * 0.45)),
-                5.0,
-                4.0,
-            ));
-        }
-        if let Some(from) = order.from {
-            draw_store_pin(&clip, at(from), a);
-        }
-        if let Some(to) = order.to {
-            draw_home_pin(&clip, at(to), pal, a);
-        }
-        if let Some(courier) = order.courier {
-            draw_courier_pin(&clip, at(courier), pal.accent, a, time);
-        }
-
-        // Cantos arredondados: uma moldura da cor da ilha por cima das pontas.
-        p.rect_stroke(area, 10.0, Stroke::new(6.0, fade(pal.pet_cutout, a)), StrokeKind::Outside);
-        let credits = p.layout_no_wrap(map::CREDITS.to_string(), FontId::proportional(9.0), pal.text_dim);
-        let box_rect = Rect::from_min_size(
-            area.right_bottom() - credits.size() - vec2(14.0, 8.0),
-            credits.size() + vec2(8.0, 4.0),
-        );
-        p.rect_filled(box_rect, 4.0, fade(Color32::from_black_alpha(150), a));
-        p.galley_with_override_text_color(
-            box_rect.min + vec2(4.0, 2.0),
-            credits,
-            fade(Color32::from_rgb(190, 190, 198), a),
-        );
-        if self.map.loading() {
-            p.text(
-                area.center(),
-                Align2::CENTER_CENTER,
-                "Carregando mapa…",
-                FontId::proportional(11.5),
-                fade(Color32::from_rgb(190, 190, 198), a * 0.8),
-            );
-        }
-    }
-
     /// Quatro mostradores em grade 2x2: CPU e GPU em cima, RAM e temperatura embaixo.
     fn draw_stats(&self, p: &Painter, origin: Pos2, width: f32, sys: &System, pal: &Palette, alpha: f32) {
         let tile = vec2((width - TILE_GAP) / 2.0, TILE_HEIGHT);
@@ -3515,160 +3043,6 @@ fn fade(color: Color32, alpha: f32) -> Color32 {
     color.gamma_multiply(alpha.clamp(0.0, 1.0))
 }
 
-/// A previsão de entrega ("20:10-20:25") já passou? Vale o último horário.
-fn eta_passed(eta: &str) -> bool {
-    use chrono::Timelike;
-    let Some((h, m)) = eta.rsplit('-').next().and_then(|t| t.split_once(':')) else { return false };
-    let (Ok(h), Ok(m)) = (h.parse::<i32>(), m.parse::<i32>()) else { return false };
-    let now = chrono::Local::now();
-    let late = (now.hour() as i32 * 60 + now.minute() as i32 - (h * 60 + m)).rem_euclid(24 * 60);
-    // Até 12 h "depois" é atraso; mais que isso é a previsão de amanhã (ou de antes da meia-noite).
-    late > 0 && late < 12 * 60
-}
-
-/// Logo do iFood: "iFood" em branco num quadradinho vermelho. Devolve a largura.
-fn ifood_logo_width(p: &Painter, scale: f32) -> f32 {
-    p.layout_no_wrap("iFood".to_string(), FontId::proportional(11.5 * scale), Color32::WHITE).size().x + 10.0 * scale
-}
-
-/// Desenha o logo com a ponta esquerda no meio da altura em `left_center`.
-fn draw_ifood_logo(p: &Painter, left_center: Pos2, scale: f32, a: f32) {
-    let galley = p.layout_no_wrap("iFood".to_string(), FontId::proportional(11.5 * scale), Color32::WHITE);
-    let size = vec2(galley.size().x + 10.0 * scale, 18.0 * scale);
-    let rect = Rect::from_min_size(pos2(left_center.x, left_center.y - size.y / 2.0), size);
-    p.rect_filled(rect, 5.0 * scale, fade(FOOD, a));
-    let pos = rect.center() - galley.size() / 2.0;
-    // "Negrito": a fonte da ilha é fininha, então o texto vai duas vezes, meio pixel ao lado.
-    p.galley_with_override_text_color(pos, galley.clone(), fade(Color32::WHITE, a));
-    p.galley_with_override_text_color(pos + vec2(0.55 * scale, 0.0), galley, fade(Color32::WHITE, a));
-}
-
-/// Balãozinho de conversa só com o contorno e três pontinhos.
-fn draw_chat(p: &Painter, c: Pos2, color: Color32) {
-    let bubble = Rect::from_center_size(c - vec2(0.0, 1.0), vec2(14.0, 10.0));
-    let stroke = Stroke::new(1.2, color);
-    p.rect_stroke(bubble, 3.5, stroke, StrokeKind::Inside);
-    let tail = vec![
-        pos2(bubble.left() + 3.5, bubble.bottom() - 0.6),
-        pos2(bubble.left() + 2.5, bubble.bottom() + 2.8),
-        pos2(bubble.left() + 6.5, bubble.bottom() - 0.6),
-    ];
-    p.add(Shape::line(tail, stroke));
-    for dx in [-3.0, 0.0, 3.0] {
-        p.circle_filled(bubble.center() + vec2(dx, 0.0), 0.95, color);
-    }
-}
-
-/// Altura da janela do pedido (com ou sem mapa).
-fn order_panel_height(order: Option<&Order>) -> f32 {
-    let has_map = order.is_some_and(|o| o.from.is_some() || o.to.is_some() || o.courier.is_some());
-    let middle = if has_map { ORDER_MAP_HEIGHT } else { ORDER_ROUTE_HEIGHT };
-    PADDING + ORDER_TOP + middle + 12.0 + 28.0 + 14.0 + 30.0 + PADDING
-}
-
-/// Quantos passos do andamento já aconteceram (-1 = nenhum).
-fn order_step(stage: Stage) -> i32 {
-    match stage {
-        Stage::Unknown | Stage::Placed | Stage::Cancelled | Stage::Login => -1,
-        Stage::Confirmed => 0,
-        Stage::Preparing | Stage::Driver | Stage::Ready | Stage::Pickup | Stage::Collected => 1,
-        Stage::Shipping | Stage::Arrived => 2,
-        Stage::Delivered => 3,
-    }
-}
-
-/// Linha do andamento: Confirmado → Em preparo → A caminho → Entregue.
-fn draw_order_steps(p: &Painter, left: f32, right: f32, cy: f32, stage: Stage, pal: &Palette, a: f32) {
-    let names = ["Confirmado", "Em preparo", "A caminho", "Entregue"];
-    let done = order_step(stage);
-    let (start, end) = (left + 5.0, right - 5.0);
-    let x = |i: usize| start + (end - start) * i as f32 / 3.0;
-    p.line_segment([pos2(start, cy), pos2(end, cy)], Stroke::new(2.0, fade(pal.track, a)));
-    if done > 0 {
-        p.line_segment([pos2(start, cy), pos2(x(done as usize), cy)], Stroke::new(2.0, fade(pal.accent, a)));
-    }
-    for (i, name) in names.iter().enumerate() {
-        let reached = i as i32 <= done;
-        if reached {
-            p.circle_filled(pos2(x(i), cy), 5.0, fade(pal.accent, a));
-        } else {
-            p.circle_filled(pos2(x(i), cy), 4.0, fade(pal.track, a));
-        }
-        let anchor = match i {
-            0 => Align2::LEFT_CENTER,
-            3 => Align2::RIGHT_CENTER,
-            _ => Align2::CENTER_CENTER,
-        };
-        let label_x = match i {
-            0 => start - 5.0,
-            3 => end + 5.0,
-            _ => x(i),
-        };
-        let color = if reached { pal.text } else { pal.text_dim };
-        p.text(pos2(label_x, cy + 15.0), anchor, *name, FontId::proportional(10.5), fade(color, a));
-    }
-}
-
-/// Sem os pontos do mapa: desenho loja → você, com o entregador pela etapa.
-fn draw_route(p: &Painter, area: Rect, stage: Stage, pal: &Palette, a: f32, time: f32) {
-    p.rect_filled(area, 8.0, fade(pal.surface_subtle, a));
-    p.rect_stroke(area, 8.0, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
-    let cy = area.center().y - 7.0;
-    let (start, end) = (area.left() + 36.0, area.right() - 36.0);
-    let progress = match stage {
-        Stage::Collected => 0.1,
-        Stage::Shipping => 0.55,
-        Stage::Arrived | Stage::Delivered => 1.0,
-        _ => 0.0,
-    };
-    p.line_segment([pos2(start, cy), pos2(end, cy)], Stroke::new(2.0, fade(pal.track, a)));
-    let courier = pos2(start + (end - start) * progress, cy);
-    if progress > 0.0 {
-        p.line_segment([pos2(start, cy), courier], Stroke::new(2.0, fade(pal.accent, a)));
-    }
-    draw_store_pin(p, pos2(start, cy), a);
-    draw_home_pin(p, pos2(end, cy), pal, a);
-    // O entregador aparece depois de pegar o pedido (antes disso ele está na loja).
-    if progress > 0.0 && progress < 1.0 {
-        draw_courier_pin(p, courier, pal.accent, a, time);
-    }
-    for (x, label) in [(start, "Loja"), (end, "Você")] {
-        p.text(pos2(x, cy + 20.0), Align2::CENTER_CENTER, label, FontId::proportional(10.5), fade(pal.text_dim, a));
-    }
-}
-
-/// Marcador da loja: bolinha laranja com uma sacolinha.
-fn draw_store_pin(p: &Painter, c: Pos2, a: f32) {
-    p.circle_filled(c, 9.0, fade(Color32::from_rgb(255, 159, 10), a));
-    p.circle_stroke(c, 9.0, Stroke::new(1.5, fade(Color32::WHITE, a)));
-    let body = Rect::from_center_size(c + vec2(0.0, 1.2), vec2(7.0, 5.5));
-    p.rect_filled(body, 1.2, fade(Color32::WHITE, a));
-    let handle: Vec<Pos2> = (0..=8)
-        .map(|i| {
-            let angle = std::f32::consts::PI * i as f32 / 8.0;
-            pos2(c.x + 1.8 * angle.cos(), body.top() + 0.3 - 2.0 * angle.sin())
-        })
-        .collect();
-    p.add(Shape::line(handle, Stroke::new(1.0, fade(Color32::WHITE, a))));
-}
-
-/// Marcador da sua casa: bolinha contrastante com uma casinha.
-fn draw_home_pin(p: &Painter, c: Pos2, pal: &Palette, a: f32) {
-    p.circle_filled(c, 9.0, fade(pal.text, a));
-    let color = fade(pal.pet_cutout, a);
-    let roof = vec![c + vec2(-4.5, -0.5), c + vec2(0.0, -4.8), c + vec2(4.5, -0.5)];
-    p.add(Shape::convex_polygon(roof, color, Stroke::NONE));
-    p.rect_filled(Rect::from_min_max(c + vec2(-3.2, -0.8), c + vec2(3.2, 4.0)), 0.5, color);
-}
-
-/// Marcador do entregador: bolinha na cor de destaque, com um brilho pulsando.
-fn draw_courier_pin(p: &Painter, c: Pos2, accent: Color32, a: f32, time: f32) {
-    let pulse = (time * 1.6).fract();
-    p.circle_filled(c, 7.0 + 9.0 * pulse, fade(accent, a * 0.35 * (1.0 - pulse)));
-    p.circle_filled(c, 7.0, fade(accent, a));
-    p.circle_stroke(c, 7.0, Stroke::new(2.0, fade(Color32::WHITE, a)));
-}
-
 /// Retângulo do notch colado ao topo da tela, animado pelo fator `reveal` (0..1+).
 fn notch_rect(middle: f32, width: f32, height: f32, reveal: f32) -> Rect {
     let scale_x = 0.86 + 0.14 * reveal.clamp(0.0, 1.06);
@@ -3771,7 +3145,9 @@ fn draw_acrylic_notch(painter: &Painter, island: Rect, bottom_radius: f32, pal: 
 /// Cor temática para o ícone do aplicativo na notificação.
 fn notif_app_color(app: &str, fallback: Color32) -> Color32 {
     let lower = app.to_lowercase();
-    if lower.contains("whatsapp") {
+    if lower.contains("ifood") {
+        Color32::from_rgb(234, 29, 44)
+    } else if lower.contains("whatsapp") {
         Color32::from_rgb(37, 211, 102)
     } else if lower.contains("discord") {
         Color32::from_rgb(88, 101, 242)

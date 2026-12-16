@@ -27,7 +27,7 @@ const RENEW = "https://www.ifood.com.br/site-api/v2/access_tokens";
 // e renova o login (este script não renova junto, para não atropelar o site).
 const TAB_QUIET_MS = 75000;
 // A lista de pedidos (para achar pedido novo): a cada minuto.
-const LIST_MS = 55000;
+const LIST_MS = 50000;
 // Com pedido em andamento: etapas e mensagens a cada 15 s...
 const FAST_MS = 15000;
 // ...e a posição do entregador a cada 30 s.
@@ -78,29 +78,35 @@ async function post(body, stage) {
   await chrome.storage.session.set({ status });
 }
 
-// --- Estado do segundo plano (sobrevive ao "cochilo" do service worker) ---
+// --- Estado do segundo plano (sobrevive ao "cochilo" do service worker e reinício) ---
 // Fica na memória enquanto este script está acordado (todos usam o mesmo
-// objeto) e numa cópia na sessão do navegador, para quando ele acordar de novo.
+// objeto) e salvo em storage.local, para quando ele acordar de novo.
 let memo = null;
+let loading = null;
 async function loadState() {
   if (memo) return memo;
-  const { bg } = await chrome.storage.session.get("bg");
-  memo = {
-    orders: {},
-    listAt: 0,
-    blockedUntil: 0,
-    tabAt: 0,
-    warned: false,
-    failedRefresh: "",
-    renewals: 0,
-    status: "",
-    ...bg,
-  };
-  return memo;
+  if (!loading) {
+    loading = chrome.storage.local.get("bg").then(({ bg }) => {
+      memo = {
+        orders: {},
+        listAt: 0,
+        blockedUntil: 0,
+        tabAt: 0,
+        warned: false,
+        failedRefresh: "",
+        renewals: 0,
+        status: "",
+        ...bg,
+      };
+      loading = null;
+      return memo;
+    });
+  }
+  return loading;
 }
 
 async function saveState(bg) {
-  await chrome.storage.session.set({ bg });
+  await chrome.storage.local.set({ bg });
 }
 
 // --- Login ---
@@ -119,25 +125,35 @@ function expiry(token) {
   }
 }
 
-// O crachá (um JWT) dentro do valor de um cookie, como quer que esteja escrito.
-function jwtIn(value) {
+function rawCookie(value) {
   let text = String(value || "");
   try {
     text = decodeURIComponent(text);
   } catch {
     // fica como veio
   }
-  return text.match(/eyJ[\w-]+\.[\w-]+\.[\w-]*/)?.[0] || "";
+  return text.trim();
 }
 
-// Um cookie do iFood (o site pode guardá-lo "particionado": tenta os dois jeitos).
-async function cookie(name) {
-  const tries = [{ url: SITE, name }];
-  tries.push({ url: SITE, name, partitionKey: { topLevelSite: "https://ifood.com.br" } });
+// O crachá (um JWT) dentro do valor de um cookie, como quer que esteja escrito.
+function jwtIn(value) {
+  return rawCookie(value).match(/eyJ[\w-]+\.[\w-]+\.[\w-]*/)?.[0] || "";
+}
+
+// Um cookie do iFood (o site pode guardá-lo "particionado": tenta os vários jeitos).
+async function cookie(name, requireJwt = true) {
+  const tries = [
+    { url: SITE, name, partitionKey: {} },
+    { url: SITE, name },
+    { url: SITE, name, partitionKey: { topLevelSite: "https://ifood.com.br" } },
+  ];
   for (const query of tries) {
     try {
-      const [found] = await chrome.cookies.getAll(query);
-      if (jwtIn(found?.value)) return found;
+      const list = await chrome.cookies.getAll(query);
+      for (const found of list) {
+        const val = requireJwt ? jwtIn(found?.value) : rawCookie(found?.value);
+        if (val) return found;
+      }
     } catch {
       // Navegador antigo sem "partitionKey": segue.
     }
@@ -176,10 +192,10 @@ async function rewrite(original, name, jwt) {
 // O crachá para consultar o iFood. Devolve { token } ou { expired } ou {}.
 async function login(bg, headers, force, mayRenew = true) {
   const now = Date.now() / 1000;
-  const [access, refresh] = await Promise.all([cookie("aAccessToken"), cookie("aRefreshToken")]);
+  const [access, refresh] = await Promise.all([cookie("aAccessToken", true), cookie("aRefreshToken", false)]);
   const { copy } = await chrome.storage.session.get("copy");
   bg.cookies = { acesso: !!access, renovar: !!refresh, particionado: !!(access?.partitionKey || refresh?.partitionKey) };
-  const renewal = jwtIn(refresh?.value);
+  const renewal = jwtIn(refresh?.value) || rawCookie(refresh?.value);
   // Essa renovação já foi recusada: o login acabou. Só tenta de novo quando o
   // site mudar o cookie (você entrou de novo).
   if (bg.failedRefresh && bg.failedRefresh === renewal.slice(-24)) return { expired: true };
@@ -407,12 +423,21 @@ async function round(bg) {
 // dos pedidos em andamento.
 async function followQuick(bg, token, headers, tab) {
   let failed = false;
+  let activeToken = token;
   for (const o of Object.values(bg.orders)) {
     if (!o.listed || R.FINAL.has(o.stage)) continue;
-    const ok = await events(o, token, headers);
+    let ok = await events(o, activeToken, headers);
+    if (ok === 401 && !tab) {
+      const fresh = await login(bg, headers, true, true);
+      if (fresh.expired) return warn(bg, true);
+      if (fresh.token) {
+        activeToken = fresh.token;
+        ok = await events(o, activeToken, headers);
+      }
+    }
     if (ok !== true) failed = true;
     if (ok === 403 || ok === 429) bg.blockedUntil = Date.now() + BLOCKED_MS;
-    if (moving(o) && Date.now() - (o.detailsAt || 0) >= DETAILS_MS - 2000) await details(o, token, headers);
+    if (moving(o) && Date.now() - (o.detailsAt || 0) >= DETAILS_MS - 2000) await details(o, activeToken, headers);
     await publish(o);
     // Chegou ao fim pelas etapas: a lista confirma na próxima rodada.
     if (R.FINAL.has(o.stage)) o.listed = false;
@@ -424,21 +449,28 @@ async function followQuick(bg, token, headers, tab) {
 }
 
 // Uma aba fechou (ou saiu do iFood) com pedidos: se der para seguir sem ela, o
-// segundo plano assume; senão a pílula some.
+// segundo plano assume imediatamente (sem esperar TAB_QUIET_MS); senão avisa que sumiu.
 async function tabGone(ids) {
+  const valid = ids.map((id) => clean(id, 60)).filter((id) => R.ID.test(id));
+  if (!valid.length) return;
   const { headers } = await chrome.storage.local.get("headers");
   if (!Array.isArray(headers)) {
-    for (const id of ids) await post(`gone=${id}`);
+    for (const id of valid) await post(`gone=${id}`);
     return;
   }
   const bg = await loadState();
   bg.tabAt = 0;
-  for (const id of ids) {
-    if (!bg.orders[id]) bg.orders[id] = { ...R.blank(id), listed: true };
-    else bg.orders[id].listed = true;
+  let hasOngoing = false;
+  for (const id of valid) {
+    const existing = bg.orders[id];
+    if (existing && R.FINAL.has(existing.stage)) continue;
+    if (!existing) bg.orders[id] = { ...R.blank(id), listed: true };
+    else existing.listed = true;
+    hasOngoing = true;
   }
   await saveState(bg);
-  setTimeout(poll, 3000);
+  schedule();
+  if (hasOngoing) await poll();
 }
 
 // Quais pedidos cada aba mostra (para saber o que fazer quando ela fecha).
@@ -451,17 +483,29 @@ async function remember(tabId, orderId) {
   }
 }
 
-// Um pedido que a aba achou: o segundo plano passa a seguir as etapas dele a
-// cada 15 s (a aba de fundo, freada pelo navegador, só consegue a cada minuto).
-async function follow(id, stage) {
+// Um pedido que a aba achou: sincroniza todos os dados no estado do segundo plano
+// para assumir sem lacuna assim que a aba fechar.
+async function follow(orderData) {
+  const id = clean(orderData.id, 60);
   if (!R.ID.test(id)) return;
+  const stage = clean(orderData.stage, 20);
   const bg = await loadState();
   bg.tabAt = Date.now();
-  if (R.FINAL.has(stage) || bg.orders[id]) return;
-  bg.orders[id] = { ...R.blank(id), listed: true };
-  R.advance(bg.orders[id], stage);
+  const isNew = !bg.orders[id];
+  const o = bg.orders[id] || R.blank(id);
+  R.advance(o, stage);
+  for (const key of ["store", "number", "eta", "code", "driver", "vehicle"]) {
+    if (orderData[key]) o[key] = clean(orderData[key], 80);
+  }
+  for (const key of ["from", "to", "courier"]) {
+    if (Array.isArray(orderData[key]) && orderData[key].length === 2) o[key] = orderData[key];
+  }
+  o.chats = Math.max(o.chats || 0, Number(orderData.chats) || 0);
+  o.listed = !R.FINAL.has(o.stage);
+  bg.orders[id] = o;
   await saveState(bg);
-  if (!running) setTimeout(poll, 1000);
+  schedule();
+  if (isNew && o.listed && !running) poll();
 }
 
 async function tabAlive() {
@@ -473,11 +517,19 @@ async function tabAlive() {
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message?.type === "order" && message.order) {
     const id = clean(message.order.id, 60);
-    remember(sender.tab?.id, id);
-    post(toText(message.order), clean(message.order.stage, 20));
-    follow(id, clean(message.order.stage, 20));
+    const stage = clean(message.order.stage, 20);
+    if (!R.FINAL.has(stage)) remember(sender.tab?.id, id);
+    post(toText(message.order), stage);
+    follow(message.order);
+  } else if (message?.type === "tab-gone" && Array.isArray(message.ids)) {
+    tabGone(message.ids);
   } else if (message?.type === "gone") {
-    tabGone([clean(message.id, 60)]);
+    const id = clean(message.id, 60);
+    loadState().then(async (bg) => {
+      delete bg.orders[id];
+      await saveState(bg);
+      await post(`gone=${id}`);
+    });
   } else if (message?.type === "tab") {
     tabAlive();
   } else if (message?.type === "login" && typeof message.token === "string" && Array.isArray(message.headers)) {
@@ -499,28 +551,35 @@ chrome.runtime.onMessage.addListener((message, sender) => {
   }
 });
 
-// A cada minuto (o navegador acorda este script só para isso).
+// A cada minuto (o navegador acorda este script mesmo depois que o service worker dorme).
 function schedule() {
   chrome.alarms.get("pedidos", (alarm) => {
-    if (!alarm || alarm.periodInMinutes !== 0.5) chrome.alarms.create("pedidos", { periodInMinutes: 0.5 });
+    if (!alarm || alarm.periodInMinutes !== 1) chrome.alarms.create("pedidos", { periodInMinutes: 1 });
   });
 }
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "pedidos") poll();
+  if (alarm.name === "pedidos") return poll();
 });
 schedule();
 
 // Quando o navegador abre (ou a extensão é instalada/atualizada), dá um "oi"
 // para a ilha: assim ela sabe que a extensão está instalada.
-chrome.runtime.onStartup.addListener(() => {
-  post("hello=1");
-  setTimeout(poll, 5000);
+chrome.runtime.onStartup.addListener(async () => {
+  schedule();
+  const bg = await loadState();
+  bg.tabAt = 0;
+  await saveState(bg);
+  await post("hello=1");
+  await poll();
 });
-chrome.runtime.onInstalled.addListener(() => post("hello=1"));
+chrome.runtime.onInstalled.addListener(() => {
+  schedule();
+  post("hello=1");
+});
 
 chrome.tabs.onRemoved.addListener(async (tabId) => {
   const key = `tab${tabId}`;
   const stored = (await chrome.storage.session.get(key))[key] || [];
   await chrome.storage.session.remove(key);
-  if (stored.length) tabGone(stored);
+  if (stored.length) await tabGone(stored);
 });

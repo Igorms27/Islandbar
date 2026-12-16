@@ -78,7 +78,10 @@
     if (logged) send({ type: "tab" });
   }, 30000);
 
-  window.addEventListener("pagehide", () => latest.forEach((order) => send({ type: "gone", id: order.id })));
+  window.addEventListener("pagehide", () => {
+    const ids = [...latest.values()].filter((o) => o.stage !== "delivered" && o.stage !== "cancelled").map((o) => o.id);
+    if (ids.length) send({ type: "tab-gone", ids });
+  });
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) latest.forEach((order) => send({ type: "order", order }));
   });

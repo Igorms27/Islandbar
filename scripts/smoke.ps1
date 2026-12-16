@@ -434,7 +434,8 @@ StopIsland "welcome2" $app
 
 # ---- Rodada 6: pedido do iFood ---------------------------------------------
 # Faz o papel da extensão do navegador: manda o andamento do pedido para a
-# ilha (127.0.0.1:47615). A pílula do pedido aparece à esquerda da ilha.
+# ilha (127.0.0.1:47615). Quando muda de etapa ou recebe mensagem no chat,
+# aparece no cartão expansível de notificação no notch (410x118 px).
 $app = StartIsland "ifood"
 WaitLog "$out\ifood-stderr.txt" '^ifood: listening' 1 0 5000 | Out-Null
 function PostOrder($body, $origin = "chrome-extension://smoketest") {
@@ -443,63 +444,19 @@ function PostOrder($body, $origin = "chrome-extension://smoketest") {
   if ($origin) { $curlArgs = @('-H', "Origin: $origin") + $curlArgs }
   & curl.exe @curlArgs
 }
-$order = "order=0a1b2c3d-0000-4000-8000-0000000000aa"
-Log ("order preparing: " + (PostOrder "$order`nstage=preparing`nstore=Lanche Bom`neta=20:10-20:25`ncode=`nchat=0"))
-Start-Sleep 1
-Shot "ifood-1-preparing"
-Start-Sleep 1
-Log ("order shipping: " + (PostOrder "$order`nstage=shipping`nstore=Lanche Bom`neta=20:10-20:25`ncode=4821`nchat=0"))
-Start-Sleep 1
-# Com tudo: entregador, número e os pontos do mapa (Praça da Sé, em São Paulo).
-$full = "$order`nstage=shipping`nstore=Lanche Bom`nnumber=4242`neta=20:10-20:25`ncode=4821`nchat=1`ndriver=João S.`nvehicle=moto`nfrom=-23.55030,-46.63390`nto=-23.56100,-46.65600`ncourier=-23.55500,-46.64300"
-Log ("new message: " + (PostOrder $full))
-Start-Sleep 1
-Shot "ifood-2-shipping-message"
 $r = Styles "ifood"
 $cx = [int](($r.L + $r.R) / 2)
-$pillY = $r.T + 27
-# Ctrl com o mouse em cima da pílula do pedido: as duas pílulas saem da frente.
-Start-Sleep 1
-[W]::SetCursorPos($cx - 205, $pillY) | Out-Null
-Start-Sleep -Milliseconds 700
-[W]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
-Start-Sleep -Milliseconds 300
-[W]::keybd_event(0x11, 0, 2, [UIntPtr]::Zero)
-Start-Sleep -Milliseconds 600
-Shot "ifood-2b-ctrl-hidden"
-[W]::SetCursorPos(900, 700) | Out-Null
-Start-Sleep 2
-# Clique na pílula do pedido: abre a janela do pedido, com o mapa.
-Click ($cx - 205) $pillY
-Start-Sleep 5
-Shot "ifood-2c-card"
-Log ("map lines: " + ((Get-Content "$out\ifood-stderr.txt" | Select-String '^map' | Select-Object -First 3) -join " | "))
-[W]::SetCursorPos(900, 700) | Out-Null
-Start-Sleep 2
-Shot "ifood-2d-closed"
-# Clique na pílula central: o painel principal abre e a pílula do pedido continua ao lado.
-Click $cx $pillY
-Start-Sleep -Milliseconds 1200
-Shot "ifood-2e-central-expanded"
-[W]::SetCursorPos(900, 700) | Out-Null
-Start-Sleep 2
+$order = "order=0a1b2c3d-0000-4000-8000-0000000000aa"
+$payload = "$order`nstage=shipping`nstore=Lanche Bom`neta=20:10-20:25`ncode=4821`nchat=1`ndriver=Joao S."
+Log ("order shipping: " + (PostOrder $payload))
+Start-Sleep -Milliseconds 1500
+Shot 'ifood-1-notif'
+Click ($cx + 184) ($r.T + 26)
+Start-Sleep -Milliseconds 900
+Shot 'ifood-2-dismissed'
 Log ("from a website (expected 403): " + (PostOrder "order=evil`nstage=preparing" "https://example.com"))
 Log ("without origin (expected 403): " + (PostOrder "order=evil`nstage=preparing" ""))
-# Parada com a pílula do pedido: o custo tem que voltar ao de repouso.
-$beforeOrder = (Get-Content "$out\ifood-stderr.txt").Count
-WaitLog "$out\ifood-stderr.txt" '^perf:' 3 $beforeOrder 18000 | Out-Null
-Log ("perf idle with order:`n" + (Get-Content "$out\ifood-stderr.txt" | Select-Object -Skip $beforeOrder | Select-String '^perf' | Select-Object -Last 2 | Out-String))
-Log ("tab closed: " + (PostOrder "gone=0a1b2c3d-0000-4000-8000-0000000000aa"))
-Start-Sleep 2
-Shot "ifood-3-gone"
-# Login do iFood vencido (a extensão manda a cada minuto): a pílula vira o aviso.
-Log ("login expired: " + (PostOrder "login=expired"))
-Start-Sleep 2
-Shot "ifood-3b-login"
-Log ("login ok: " + (PostOrder "login=ok"))
-Start-Sleep 2
-Shot "ifood-3c-login-ok"
-Log ("ifood lines: " + ((Get-Content "$out\ifood-stderr.txt" | Select-String '^ifood' | Select-Object -Last 6) -join " | "))
+Log ("ifood/notif lines: " + ((Get-Content "$out\ifood-stderr.txt" -ErrorAction SilentlyContinue | Select-String '^ifood|^notif' | Select-Object -Last 8) -join " | "))
 StopIsland "ifood" $app
 # A extensão (aqui, o curl fazendo o papel dela) falou com a ilha: fica anotado
 # no registro, e o cartão inicial passa a mostrar "Instalada".

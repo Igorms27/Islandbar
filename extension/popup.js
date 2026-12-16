@@ -71,7 +71,7 @@ async function diagnostic() {
     attempt({ credentials: "include" }),
     headers ? attempt({ credentials: "omit", headers: new Headers(headers) }) : null,
   ]);
-  const { bg } = await chrome.storage.session.get("bg");
+  const { bg } = await chrome.storage.local.get("bg");
   // Do segundo plano, só o resumo (sem os pedidos).
   const segundoPlano = bg
     ? {
@@ -99,7 +99,7 @@ async function diagnostic() {
     island.textContent = status.ok ? `recebendo (há ${seconds} s)` : "não respondeu (ela está aberta?)";
   }
   order.textContent = status?.stage ? STAGES[status.stage] || status.stage : "nenhum pedido em andamento";
-  const { bg } = await chrome.storage.session.get("bg");
+  const { bg } = await chrome.storage.local.get("bg");
   document.getElementById("background").textContent = bg?.status || "esperando o primeiro minuto";
 
   document.getElementById("copy").addEventListener("click", async () => {
