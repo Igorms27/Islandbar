@@ -38,6 +38,29 @@ use windows::Win32::System::IO::DeviceIoControl;
 const GB: f32 = 1024.0 * 1024.0 * 1024.0;
 /// Ler a temperatura do disco é um comando para o próprio disco: de vez em quando basta.
 const DISK_EVERY: Duration = Duration::from_secs(15);
+/// Intervalo mínimo entre coletas de GPU: `dt` minúsculo distorce a taxa do PDH.
+const GPU_MIN_INTERVAL: Duration = Duration::from_millis(300);
+/// Após uma pausa longa sem ler GPU, a amostra anterior fica velha e precisa de nova base.
+const GPU_STALE_AFTER: Duration = Duration::from_secs(3);
+
+/// Como tratar uma leitura de GPU conforme o tempo desde a última coleta do PDH.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GpuSampleAction {
+    /// Coleta muito recente: reaproveita o último valor sem chamar o PDH.
+    Reuse,
+    /// Intervalo saudável: coleta e calcula a utilização normalmente.
+    Read,
+    /// Sem base recente (primeira coleta pós-pausa): só renova a base do PDH.
+    Rebase,
+}
+
+fn gpu_sample_action(elapsed: Option<Duration>) -> GpuSampleAction {
+    match elapsed {
+        Some(dt) if dt < GPU_MIN_INTERVAL => GpuSampleAction::Reuse,
+        Some(dt) if dt <= GPU_STALE_AFTER => GpuSampleAction::Read,
+        _ => GpuSampleAction::Rebase,
+    }
+}
 
 /// O que vale a pena ler agora. Cada leitura custa um pouco de CPU, então o
 /// que não está aparecendo na tela não é lido.
@@ -66,6 +89,8 @@ pub struct SystemMonitor {
     gpu_engines: Lazy,
     /// Última leitura de cada um (fica valendo enquanto não é pedida de novo).
     gpu: Option<f32>,
+    /// Instante da última coleta do contador de GPU no PDH.
+    gpu_collected_at: Option<Instant>,
     temps: Temps,
     /// Uso de GPU (0..1) de cada programa, pelo PID. Atualizado em `read`.
     pub gpu_by_pid: HashMap<u32, f32>,
@@ -83,6 +108,7 @@ impl SystemMonitor {
             thermal_zones: Lazy::new(w!("\\Thermal Zone Information(*)\\Temperature")),
             gpu_engines: Lazy::new(w!("\\GPU Engine(*)\\Utilization Percentage")),
             gpu: None,
+            gpu_collected_at: None,
             temps: Temps::default(),
             gpu_by_pid: HashMap::new(),
             engines: Vec::new(),
@@ -135,12 +161,29 @@ impl SystemMonitor {
     /// São centenas de linhas por leitura, então os nomes são examinados
     /// direto no formato do Windows (UTF-16), sem criar um texto para cada um.
     fn read_gpu(&mut self) -> Option<f32> {
+        let now = Instant::now();
+        let just_opened = !self.gpu_engines.opened();
+        if !just_opened {
+            match gpu_sample_action(self.gpu_collected_at.map(|at| now.saturating_duration_since(at))) {
+                GpuSampleAction::Reuse => return self.gpu,
+                GpuSampleAction::Rebase => {
+                    self.gpu_by_pid.clear();
+                    self.engines.clear();
+                    let counter = self.gpu_engines.get()?;
+                    if unsafe { counter.prime() } {
+                        self.gpu_collected_at = Some(now);
+                    }
+                    return None;
+                }
+                GpuSampleAction::Read => {}
+            }
+        }
         self.gpu_by_pid.clear();
         self.engines.clear();
-        let just_opened = !self.gpu_engines.opened();
         let counter = self.gpu_engines.get()?;
         if just_opened {
             // Uso é uma "taxa": só existe a partir da segunda coleta.
+            self.gpu_collected_at = Some(now);
             return Some(0.0);
         }
         let (engines, by_pid) = (&mut self.engines, &mut self.gpu_by_pid);
@@ -162,6 +205,7 @@ impl SystemMonitor {
         if !collected {
             return None;
         }
+        self.gpu_collected_at = Some(now);
         let busiest = self.engines.iter().map(|(_, total)| *total).fold(0.0, f64::max);
         Some((busiest / 100.0).clamp(0.0, 1.0) as f32)
     }
@@ -286,6 +330,11 @@ impl Counter {
         // anterior para comparar; esta é a primeira.
         PdhCollectQueryData(query);
         Some(Self { query, counter, buffer: Vec::new() })
+    }
+
+    /// Faz apenas a coleta no PDH para renovar a amostra de referência, sem formatar.
+    unsafe fn prime(&self) -> bool {
+        PdhCollectQueryData(self.query) == 0
     }
 
     /// Coleta e chama `each(nome da instância, valor)` para cada instância
@@ -440,4 +489,20 @@ unsafe fn query_disk_temp() -> Result<f32, String> {
     }
     let celsius = descriptor.TemperatureInfo[0].Temperature as f32;
     hottest(std::iter::once(celsius)).ok_or_else(|| format!("reading out of range ({celsius})"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gpu_sample_action_respects_interval_bounds() {
+        assert_eq!(gpu_sample_action(None), GpuSampleAction::Rebase);
+        assert_eq!(gpu_sample_action(Some(Duration::ZERO)), GpuSampleAction::Reuse);
+        assert_eq!(gpu_sample_action(Some(Duration::from_millis(299))), GpuSampleAction::Reuse);
+        assert_eq!(gpu_sample_action(Some(Duration::from_millis(300))), GpuSampleAction::Read);
+        assert_eq!(gpu_sample_action(Some(Duration::from_secs(1))), GpuSampleAction::Read);
+        assert_eq!(gpu_sample_action(Some(Duration::from_secs(3))), GpuSampleAction::Read);
+        assert_eq!(gpu_sample_action(Some(Duration::from_millis(3001))), GpuSampleAction::Rebase);
+    }
 }
