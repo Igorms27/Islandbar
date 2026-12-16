@@ -1,8 +1,8 @@
 //! Notificações do Windows capturadas em segundo plano (sem depender de MSIX).
 //!
-//! No Windows, monitora `%LOCALAPPDATA%\Microsoft\Windows\Notifications` via
-//! `ReadDirectoryChangesW` (dormindo no kernel, 0% CPU parado) e lê o delta do
-//! `wpndatabase.db` usando a `winsqlite3.dll` nativa do sistema em modo leitura.
+//! No Windows, verifica a cada 400 ms o cabeçalho de `wpndatabase.db-shm` e os
+//! metadados de `-wal`/`.db` (sem abrir o SQLite quando nada mudou) e lê o delta
+//! do `wpndatabase.db` usando a `winsqlite3.dll` nativa do sistema em modo leitura.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -249,16 +249,13 @@ fn normalize_app_name(primary_id: &str) -> String {
 mod win {
     use super::{enqueue, normalize_app_name, parse_toast_xml, Notification};
     use std::ffi::{c_char, c_int, c_void, CStr, CString};
+    use std::fs::{self, File};
+    use std::io::Read;
     use std::path::{Path, PathBuf};
     use std::ptr;
-    use std::time::Duration;
+    use std::time::{Duration, SystemTime};
     use windows::core::{s, w, HSTRING, PCSTR, PCWSTR};
-    use windows::Win32::Foundation::{CloseHandle, FreeLibrary, HMODULE};
-    use windows::Win32::Storage::FileSystem::{
-        CreateFileW, ReadDirectoryChangesW, FILE_FLAG_BACKUP_SEMANTICS, FILE_LIST_DIRECTORY,
-        FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-        OPEN_EXISTING,
-    };
+    use windows::Win32::Foundation::{FreeLibrary, HMODULE};
     use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -267,7 +264,10 @@ mod win {
     const SQLITE_ROW: c_int = 100;
     const SQLITE_OPEN_READONLY: c_int = 1;
     const SQLITE_BUSY_TIMEOUT_MS: c_int = 200;
-    const DEBOUNCE: Duration = Duration::from_millis(100);
+    const POLL_EVERY: Duration = Duration::from_millis(400);
+    const DEBOUNCE: Duration = Duration::from_millis(80);
+
+    type DbStamp = ([u8; 32], u64, Option<SystemTime>, u64, Option<SystemTime>);
 
     type FarProc = unsafe extern "system" fn() -> isize;
     type SqliteOpenV2 = unsafe extern "C" fn(*const c_char, *mut *mut c_void, c_int, *const c_char) -> c_int;
@@ -447,6 +447,18 @@ mod win {
         Some(PathBuf::from(local).join("Microsoft\\Windows\\Notifications"))
     }
 
+    /// Assinatura leve do estado do banco: cabeçalho do `-shm` + tamanho e data de `-wal` e `.db`.
+    fn db_stamp(dir: &Path) -> DbStamp {
+        let mut shm = [0u8; 32];
+        if let Ok(mut file) = File::open(dir.join("wpndatabase.db-shm")) {
+            let _ = file.read(&mut shm);
+        }
+        let meta = |name: &str| fs::metadata(dir.join(name)).map(|m| (m.len(), m.modified().ok())).unwrap_or((0, None));
+        let (wal_len, wal_mod) = meta("wpndatabase.db-wal");
+        let (db_len, db_mod) = meta("wpndatabase.db");
+        (shm, wal_len, wal_mod, db_len, db_mod)
+    }
+
     pub fn watch_loop(wake: impl Fn() + Send + 'static) {
         let Some(sqlite) = SqliteApi::load() else {
             crate::perf::line("notifications: failed to load winsqlite3.dll".to_string());
@@ -458,71 +470,48 @@ mod win {
         };
         let db_path = dir.join("wpndatabase.db");
 
-        // Abre a pasta para vigiar mudanças sem polling (bloqueado no kernel).
-        let dir_handle = unsafe {
-            CreateFileW(
-                &HSTRING::from(dir.as_os_str()),
-                FILE_LIST_DIRECTORY.0,
-                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                None,
-                OPEN_EXISTING,
-                FILE_FLAG_BACKUP_SEMANTICS,
-                None,
-            )
-        };
-        let Ok(dir_handle) = dir_handle else {
-            crate::perf::line(format!("notifications: could not open {}", dir.display()));
-            return;
-        };
-
         // Ignora notificações antigas já presentes no banco antes de iniciar.
         let mut last_id = sqlite.max_toast_id(&db_path).unwrap_or(0);
-        // Buffer alinhado a 4 bytes conforme exigido por ReadDirectoryChangesW.
-        let mut buffer = [0u32; 1024];
+        let mut last_stamp = db_stamp(&dir);
+        crate::perf::line(format!("notifications: watching wpndatabase.db (last_id={last_id})"));
 
         loop {
-            let mut returned = 0u32;
-            let result = unsafe {
-                ReadDirectoryChangesW(
-                    dir_handle,
-                    buffer.as_mut_ptr() as *mut c_void,
-                    std::mem::size_of_val(&buffer) as u32,
-                    false,
-                    FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE,
-                    Some(&mut returned),
-                    None,
-                    None,
-                )
-            };
-            if let Err(err) = result {
-                crate::perf::line(format!("notifications: directory watch stopped ({err})"));
-                break;
+            std::thread::sleep(POLL_EVERY);
+            let stamp = db_stamp(&dir);
+            if stamp == last_stamp {
+                continue;
             }
 
             // Aguarda o WpnUserService concluir a transação no WAL.
             std::thread::sleep(DEBOUNCE);
+            last_stamp = db_stamp(&dir);
 
-            let arrived = sqlite.fetch_since(&db_path, last_id);
+            let mut arrived = sqlite.fetch_since(&db_path, last_id);
             if arrived.is_empty() {
-                // Mesmo se o toast veio vazio, avança o cursor para não reler.
                 if let Some(latest) = sqlite.max_toast_id(&db_path) {
-                    if latest > last_id {
+                    if latest > 0 && latest < last_id {
+                        // O Windows recriou o banco: reinicia o cursor e busca novamente.
+                        last_id = 0;
+                        arrived = sqlite.fetch_since(&db_path, last_id);
+                        if arrived.is_empty() {
+                            last_id = latest;
+                        }
+                    } else if latest > last_id {
                         last_id = latest;
                     }
                 }
+            }
+            if arrived.is_empty() {
                 continue;
             }
             for notif in arrived {
                 if notif.id as i64 > last_id {
                     last_id = notif.id as i64;
                 }
+                crate::perf::line(format!("notifications: #{} {}", notif.id, notif.app));
                 enqueue(notif);
             }
             wake();
-        }
-
-        unsafe {
-            let _ = CloseHandle(dir_handle);
         }
     }
 
