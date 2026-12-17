@@ -22,6 +22,14 @@ mod sysmon;
 #[cfg(windows)]
 mod windows;
 
+/// Ícone RGBA de um aplicativo (extraído do executável no Windows).
+#[derive(Clone, Debug)]
+pub struct AppIcon {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Arc<[u8]>,
+}
+
 /// Um aplicativo que está tocando áudio (uma linha do mixer).
 #[derive(Clone, Debug, Default)]
 pub struct Session {
@@ -31,6 +39,8 @@ pub struct Session {
     pub muted: bool,
     /// Pico de áudio atual, 0..1 (usado nas animações).
     pub peak: f32,
+    /// Ícone do executável do app (`None` para "Sons do sistema" ou se não foi possível ler).
+    pub icon: Option<AppIcon>,
 }
 
 /// A mídia tocando agora (Spotify, navegador, etc.).

@@ -1,6 +1,7 @@
 //! A ilha: estados, animações e desenho.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
@@ -10,7 +11,7 @@ use eframe::egui::{
 
 use crate::alarm::{self, Alarm};
 use crate::anim::{meter, smoothstep, Spring};
-use crate::backend::{Backend, Command, Device, Snapshot, System, TempSource};
+use crate::backend::{AppIcon, Backend, Command, Device, Snapshot, System, TempSource};
 use crate::battery::{self, AlertTracker, LowBatteryAlert, PanelBatteries, Peripheral};
 use crate::delivery;
 use crate::notifications;
@@ -224,6 +225,8 @@ pub struct IslandApp {
     /// Valores suavizados para os medidores de áudio.
     master_peak: f32,
     app_peaks: HashMap<String, f32>,
+    /// Cache de texturas dos ícones dos aplicativos no mixer (ponteiro RGBA + textura na GPU).
+    app_icons: HashMap<String, (usize, egui::TextureHandle)>,
     bars: [f32; BARS],
     /// CPU, GPU, RAM e temperatura suavizados (0..1) para os mostradores.
     gauges: [f32; 4],
@@ -347,6 +350,7 @@ impl IslandApp {
             last_master: None,
             master_peak: 0.0,
             app_peaks: HashMap::new(),
+            app_icons: HashMap::new(),
             bars: [0.0; BARS],
             gauges: [0.0; 4],
             dragging: None,
@@ -390,6 +394,19 @@ impl IslandApp {
             theme: platform::windows_theme(),
             theme_checked: Instant::now(),
         }
+    }
+
+    /// Devolve a textura em cache do ícone de um app, enviando à GPU só quando muda.
+    fn app_icon_texture(&mut self, ctx: &egui::Context, name: &str, icon: &AppIcon) -> egui::TextureId {
+        let ptr = Arc::as_ptr(&icon.rgba) as *const u8 as usize;
+        if let Some(handle) = self.app_icons.get(name).and_then(|(p, h)| (*p == ptr).then_some(h)) {
+            return handle.id();
+        }
+        let image = egui::ColorImage::from_rgba_unmultiplied([icon.width as usize, icon.height as usize], &icon.rgba);
+        let handle = ctx.load_texture(format!("app_icon_{name}"), image, egui::TextureOptions::LINEAR);
+        let id = handle.id();
+        self.app_icons.insert(name.to_string(), (ptr, handle));
+        id
     }
 
     /// Mantém a janela centralizada no topo do monitor (e dentro da largura dele).
@@ -1312,15 +1329,22 @@ impl IslandApp {
             }
 
             // ---- Mixer ----
-            let mut rows: Vec<(String, String, f32, bool, f32)> =
-                vec![(MASTER_KEY.to_string(), "Geral".to_string(), snap.master, snap.master_muted, self.master_peak)];
+            type MixerRow<'a> = (String, String, f32, bool, f32, Option<&'a AppIcon>);
+            let mut rows: Vec<MixerRow<'_>> = vec![(
+                MASTER_KEY.to_string(),
+                "Geral".to_string(),
+                snap.master,
+                snap.master_muted,
+                self.master_peak,
+                None,
+            )];
             for s in snap.sessions.iter().take(apps_shown(snap, strip_len)) {
                 let peak = self.app_peaks.get(&s.name).copied().unwrap_or(0.0);
-                rows.push((s.name.clone(), s.name.clone(), s.volume, s.muted, peak));
+                rows.push((s.name.clone(), s.name.clone(), s.volume, s.muted, peak, s.icon.as_ref()));
             }
 
             let mut still_dragging = false;
-            for (key, label, volume, muted, peak) in rows {
+            for (key, label, volume, muted, peak, icon) in rows {
                 let a = next_alpha(open);
                 let is_master = key == MASTER_KEY;
                 let rect = Rect::from_min_max(pos2(left, y), pos2(right, y + ROW_HEIGHT))
@@ -1335,6 +1359,18 @@ impl IslandApp {
                 if is_master {
                     let icon_col = if muted { pal.text_dim } else { pal.accent };
                     draw_speaker(p, icon_center, 8.5 * scale, volume, muted, fade(icon_col, a * dim));
+                } else if let Some(icon) = icon {
+                    let tex_id = self.app_icon_texture(ui.ctx(), &key, icon);
+                    let img_rect = Rect::from_center_size(icon_center, Vec2::splat(20.0 * scale));
+                    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                    p.image(tex_id, img_rect, uv, fade(Color32::WHITE, a * dim));
+                    if muted {
+                        let d = vec2(8.0, 8.0) * scale;
+                        p.line_segment([icon_center - d, icon_center + d], Stroke::new(1.8, fade(pal.text_dim, a)));
+                    }
+                } else if label.contains("Sons do sistema") {
+                    let icon_col = if muted { pal.text_dim } else { pal.text };
+                    draw_speaker(p, icon_center, 8.0 * scale, volume, muted, fade(icon_col, a * dim));
                 } else {
                     let badge = Rect::from_center_size(icon_center, Vec2::splat(20.0 * scale));
                     p.rect_filled(badge, 5.0, fade(pal.surface_subtle, a * dim));

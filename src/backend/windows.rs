@@ -8,10 +8,11 @@
 
 use super::game::GameWatcher;
 use super::sysmon::{SystemMonitor, TempRead, Wanted};
-use super::{Command, Device, Game, Media, Session, Shared, System, VolumeKey, Wake};
+use super::{AppIcon, Command, Device, Game, Media, Session, Shared, System, VolumeKey, Wake};
 use crate::settings::Settings;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use windows::core::{Interface, Result, GUID, PCWSTR, PWSTR};
@@ -22,12 +23,17 @@ use windows::Media::Control::{
 };
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::Graphics::Gdi::{
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
+    DIB_RGB_COLORS,
+};
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
 use windows::Win32::Media::Audio::{
     eCapture, eCommunications, eConsole, eMultimedia, eRender, AudioSessionStateActive, AudioSessionStateExpired,
     EDataFlow, IAudioSessionControl, IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
     ISimpleAudioVolume, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
 };
+use windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES;
 use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED, STGM_READ,
@@ -35,6 +41,8 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::Threading::{
     OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
+use windows::Win32::UI::Shell::{SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON};
+use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, DrawIconEx, DI_NORMAL, HICON};
 
 // O backend acorda em intervalos ("voltas"). Quanto menos voltas e quanto
 // menos coisa em cada uma, menos CPU a ilha gasta.
@@ -65,10 +73,15 @@ const SOUND: f32 = 0.005;
 const SOUND_LINGER: Duration = Duration::from_millis(1500);
 /// Diferença de volume que conta como mudança (a mesma que a interface usa).
 const VOLUME_STEP: f32 = 0.004;
+/// Tamanho (em pixels) dos ícones extraídos dos executáveis para o mixer.
+const ICON_SIZE: i32 = 32;
+/// Máximo de executáveis guardados no cache de ícones para limitar memória.
+const ICON_CACHE_LIMIT: usize = 64;
 
 /// Um fluxo de áudio de um processo. Um app pode ter vários (ex.: Chrome, Discord).
 struct Stream {
     name: String,
+    icon: Option<AppIcon>,
     control: IAudioSessionControl,
     volume: ISimpleAudioVolume,
     meter: IAudioMeterInformation,
@@ -128,7 +141,8 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     }
 
-    let mut names: HashMap<u32, String> = HashMap::new();
+    let mut processes: HashMap<u32, (String, Option<String>)> = HashMap::new();
+    let mut icons: HashMap<String, Option<AppIcon>> = HashMap::new();
     let mut enumerator: Option<IMMDeviceEnumerator> = None;
     let mut audio: Option<Audio> = None;
     let mut media_mgr: Option<MediaManager> = None;
@@ -211,7 +225,7 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
         // gente acompanha apps abrindo/fechando e troca de fone/caixa de som.
         if now >= audio_due {
             audio_due = now + if panel { SESSIONS_EVERY } else { DEVICE_EVERY };
-            if unsafe { refresh_audio(&mut enumerator, &mut audio, &mut names, panel) }.is_err() {
+            if unsafe { refresh_audio(&mut enumerator, &mut audio, &mut processes, &mut icons, panel) }.is_err() {
                 audio = None;
             }
             super::keys::set_audio_ready(audio.is_some());
@@ -355,7 +369,8 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
 unsafe fn refresh_audio(
     enumerator: &mut Option<IMMDeviceEnumerator>,
     audio: &mut Option<Audio>,
-    names: &mut HashMap<u32, String>,
+    processes: &mut HashMap<u32, (String, Option<String>)>,
+    icons: &mut HashMap<String, Option<AppIcon>>,
     with_sessions: bool,
 ) -> Result<()> {
     let enumerator = match enumerator {
@@ -377,11 +392,15 @@ unsafe fn refresh_audio(
         });
     }
     let Some(audio) = audio else { return Ok(()) };
-    audio.streams = if with_sessions { list_streams(&audio.device, names)? } else { Vec::new() };
+    audio.streams = if with_sessions { list_streams(&audio.device, processes, icons)? } else { Vec::new() };
     Ok(())
 }
 
-unsafe fn list_streams(device: &IMMDevice, names: &mut HashMap<u32, String>) -> Result<Vec<Stream>> {
+unsafe fn list_streams(
+    device: &IMMDevice,
+    processes: &mut HashMap<u32, (String, Option<String>)>,
+    icons: &mut HashMap<String, Option<AppIcon>>,
+) -> Result<Vec<Stream>> {
     // O gerenciador é aberto de novo a cada vez: um já aberto não enxerga os
     // apps que começaram a tocar depois.
     let manager: IAudioSessionManager2 = device.Activate(CLSCTX_ALL, None)?;
@@ -395,21 +414,23 @@ unsafe fn list_streams(device: &IMMDevice, names: &mut HashMap<u32, String>) -> 
         }
         let Ok(control2) = control.cast::<IAudioSessionControl2>() else { continue };
         let pid = control2.GetProcessId().unwrap_or(0);
-        let name = if pid == 0 {
-            "Sons do sistema".to_string()
+        let (name, icon) = if pid == 0 {
+            ("Sons do sistema".to_string(), None)
         } else {
             pids.push(pid);
-            names.entry(pid).or_insert_with(|| process_name(pid)).clone()
+            let (name, path) = processes.entry(pid).or_insert_with(|| process_info(pid));
+            let icon = path.as_deref().and_then(|exe| cached_icon(icons, exe));
+            (name.clone(), icon)
         };
         let (Ok(volume), Ok(meter)) = (control.cast::<ISimpleAudioVolume>(), control.cast::<IAudioMeterInformation>())
         else {
             continue;
         };
-        streams.push(Stream { name, control, volume, meter });
+        streams.push(Stream { name, icon, control, volume, meter });
     }
     // Esquece os programas que fecharam: o Windows reaproveita os números
     // (PIDs), e um nome antigo acabaria aparecendo em outro programa.
-    names.retain(|pid, _| pids.contains(pid));
+    processes.retain(|pid, _| pids.contains(pid));
     Ok(streams)
 }
 
@@ -422,13 +443,22 @@ unsafe fn read_master(audio: &Audio) -> Result<(f32, bool, f32)> {
 }
 
 unsafe fn read_sessions(audio: &Audio) -> Vec<Session> {
-    let mut grouped: HashMap<String, Vec<(bool, f32, bool, f32)>> = HashMap::new();
+    struct Group {
+        icon: Option<AppIcon>,
+        list: Vec<(bool, f32, bool, f32)>,
+    }
+
+    let mut grouped: HashMap<String, Group> = HashMap::new();
     for stream in &audio.streams {
         let active = stream.control.GetState() == Ok(AudioSessionStateActive);
         let volume = stream.volume.GetMasterVolume().unwrap_or(0.0);
         let muted = stream.volume.GetMute().map(|b| b.as_bool()).unwrap_or(false);
         let peak = stream.meter.GetPeakValue().unwrap_or(0.0);
-        grouped.entry(stream.name.clone()).or_default().push((active, volume, muted, peak));
+        let entry = grouped.entry(stream.name.clone()).or_insert_with(|| Group { icon: None, list: Vec::new() });
+        if entry.icon.is_none() && stream.icon.is_some() {
+            entry.icon = stream.icon.clone();
+        }
+        entry.list.push((active, volume, muted, peak));
     }
 
     // Apps como o Discord criam múltiplos fluxos (voz, notificações, Electron) onde
@@ -436,7 +466,7 @@ unsafe fn read_sessions(audio: &Audio) -> Vec<Session> {
     // baixo. Priorizamos o fluxo ativo com áudio e, sem ele, o menor volume.
     let mut sessions: Vec<Session> = grouped
         .into_iter()
-        .map(|(name, list)| {
+        .map(|(name, Group { icon, list })| {
             let peak = list.iter().map(|s| s.3).reduce(f32::max).unwrap_or(0.0);
             let has_active = list.iter().any(|s| s.0);
             let playing_active = list.iter().filter(|s| s.0 && s.3 > SOUND).max_by(|a, b| a.3.total_cmp(&b.3));
@@ -448,7 +478,7 @@ unsafe fn read_sessions(audio: &Audio) -> Vec<Session> {
                 list.iter().map(|s| s.1).reduce(f32::min).unwrap_or(0.0)
             };
             let muted = if has_active { list.iter().filter(|s| s.0).all(|s| s.2) } else { list.iter().all(|s| s.2) };
-            Session { name, volume, muted, peak }
+            Session { name, volume, muted, peak, icon }
         })
         .collect();
     sessions.sort_by_cached_key(|s| s.name.to_lowercase());
@@ -579,25 +609,139 @@ fn read_media(manager: &MediaManager) -> Result<Media> {
     Ok(Media { title: props.Title()?.to_string(), artist: props.Artist()?.to_string(), playing })
 }
 
-/// "C:\...\chrome.exe" -> "Chrome"
-fn process_name(pid: u32) -> String {
+/// "C:\...\chrome.exe" -> ("Chrome", Some("C:\...\chrome.exe"))
+fn process_info(pid: u32) -> (String, Option<String>) {
     let path = unsafe {
         let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
-            return format!("PID {pid}");
+            return (format!("PID {pid}"), None);
         };
         let mut buf = [0u16; 512];
         let mut len = buf.len() as u32;
         let ok = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
         let _ = CloseHandle(handle);
         if ok.is_err() {
-            return format!("PID {pid}");
+            return (format!("PID {pid}"), None);
         }
         String::from_utf16_lossy(&buf[..len as usize])
     };
-    let stem = std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or(path);
-    let mut chars = stem.chars();
-    match chars.next() {
+    let stem = std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned());
+    let mut chars = stem.as_deref().unwrap_or(&path).chars();
+    let name = match chars.next() {
         Some(first) => first.to_uppercase().chain(chars).collect(),
         None => format!("PID {pid}"),
+    };
+    (name, Some(path))
+}
+
+/// Busca o ícone no cache por caminho do `.exe`, extraindo apenas na primeira vez.
+fn cached_icon(icons: &mut HashMap<String, Option<AppIcon>>, path: &str) -> Option<AppIcon> {
+    if let Some(cached) = icons.get(path) {
+        return cached.clone();
     }
+    if icons.len() >= ICON_CACHE_LIMIT {
+        icons.clear();
+    }
+    let icon = extract_exe_icon(path);
+    icons.insert(path.to_string(), icon.clone());
+    icon
+}
+
+/// Extrai o ícone 32×32 de um executável (`.exe`) em formato RGBA8.
+fn extract_exe_icon(path: &str) -> Option<AppIcon> {
+    let wide: Vec<u16> = path.encode_utf16().chain(Some(0)).collect();
+    let mut shfi = SHFILEINFOW::default();
+    let ok = unsafe {
+        SHGetFileInfoW(
+            PCWSTR(wide.as_ptr()),
+            FILE_FLAGS_AND_ATTRIBUTES(0),
+            Some(&mut shfi),
+            std::mem::size_of::<SHFILEINFOW>() as u32,
+            SHGFI_ICON | SHGFI_LARGEICON,
+        )
+    };
+    if ok == 0 || shfi.hIcon.is_invalid() {
+        return None;
+    }
+    let hicon = shfi.hIcon;
+    let icon = unsafe { render_icon_rgba(hicon) };
+    let _ = unsafe { DestroyIcon(hicon) };
+    icon
+}
+
+/// Desenha um `HICON` em um DIB 32×32 top-down e devolve os pixels em RGBA8.
+unsafe fn render_icon_rgba(hicon: HICON) -> Option<AppIcon> {
+    let hdc = CreateCompatibleDC(None);
+    if hdc.is_invalid() {
+        return None;
+    }
+
+    let bmi = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: ICON_SIZE,
+            biHeight: -ICON_SIZE,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
+    let bitmap = match CreateDIBSection(Some(hdc), &bmi, DIB_RGB_COLORS, &mut bits, None, 0) {
+        Ok(bmp) if !bmp.is_invalid() && !bits.is_null() => bmp,
+        Ok(bmp) => {
+            if !bmp.is_invalid() {
+                let _ = DeleteObject(bmp.into());
+            }
+            let _ = DeleteDC(hdc);
+            return None;
+        }
+        Err(_) => {
+            let _ = DeleteDC(hdc);
+            return None;
+        }
+    };
+
+    let old = SelectObject(hdc, bitmap.into());
+    if old.is_invalid() {
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(hdc);
+        return None;
+    }
+
+    let byte_len = (ICON_SIZE * ICON_SIZE * 4) as usize;
+    std::ptr::write_bytes(bits.cast::<u8>(), 0, byte_len);
+
+    let drawn = DrawIconEx(hdc, 0, 0, hicon, ICON_SIZE, ICON_SIZE, 0, None, DI_NORMAL).is_ok();
+    let rgba = drawn.then(|| {
+        let bgra = std::slice::from_raw_parts(bits.cast::<u8>(), byte_len);
+        bgra_to_rgba(bgra)
+    });
+
+    let _ = SelectObject(hdc, old);
+    let _ = DeleteObject(bitmap.into());
+    let _ = DeleteDC(hdc);
+
+    rgba.map(|rgba| AppIcon { width: ICON_SIZE as u32, height: ICON_SIZE as u32, rgba })
+}
+
+/// Converte pixels BGRA para RGBA8; ícones legados sem alpha ganham alpha=255 nos pixels visíveis.
+fn bgra_to_rgba(bgra: &[u8]) -> Arc<[u8]> {
+    let mut rgba = Vec::with_capacity(bgra.len());
+    let mut any_alpha = false;
+    for px in bgra.as_chunks::<4>().0 {
+        let a = px[3];
+        any_alpha |= a != 0;
+        rgba.extend_from_slice(&[px[2], px[1], px[0], a]);
+    }
+    if !any_alpha {
+        for px in rgba.as_chunks_mut::<4>().0 {
+            if px[0] != 0 || px[1] != 0 || px[2] != 0 {
+                px[3] = 255;
+            }
+        }
+    }
+    Arc::from(rgba)
 }
