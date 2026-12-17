@@ -30,8 +30,8 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
 use windows::Win32::Media::Audio::{
     eCapture, eCommunications, eConsole, eMultimedia, eRender, AudioSessionStateActive, AudioSessionStateExpired,
-    EDataFlow, IAudioSessionControl, IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
-    ISimpleAudioVolume, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
+    AudioSessionStateInactive, EDataFlow, IAudioSessionControl, IAudioSessionControl2, IAudioSessionManager2,
+    IMMDevice, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
 };
 use windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES;
 use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
@@ -141,7 +141,7 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     }
 
-    let mut processes: HashMap<u32, (String, Option<String>)> = HashMap::new();
+    let mut processes: HashMap<u32, (String, String)> = HashMap::new();
     let mut icons: HashMap<String, Option<AppIcon>> = HashMap::new();
     let mut enumerator: Option<IMMDeviceEnumerator> = None;
     let mut audio: Option<Audio> = None;
@@ -369,7 +369,7 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
 unsafe fn refresh_audio(
     enumerator: &mut Option<IMMDeviceEnumerator>,
     audio: &mut Option<Audio>,
-    processes: &mut HashMap<u32, (String, Option<String>)>,
+    processes: &mut HashMap<u32, (String, String)>,
     icons: &mut HashMap<String, Option<AppIcon>>,
     with_sessions: bool,
 ) -> Result<()> {
@@ -398,7 +398,7 @@ unsafe fn refresh_audio(
 
 unsafe fn list_streams(
     device: &IMMDevice,
-    processes: &mut HashMap<u32, (String, Option<String>)>,
+    processes: &mut HashMap<u32, (String, String)>,
     icons: &mut HashMap<String, Option<AppIcon>>,
 ) -> Result<Vec<Stream>> {
     // O gerenciador é aberto de novo a cada vez: um já aberto não enxerga os
@@ -409,18 +409,29 @@ unsafe fn list_streams(
     let mut pids = Vec::new();
     for i in 0..list.GetCount()? {
         let Ok(control) = list.GetSession(i) else { continue };
-        if control.GetState() == Ok(AudioSessionStateExpired) {
+        let state = control.GetState().ok();
+        if state == Some(AudioSessionStateExpired) {
             continue;
         }
         let Ok(control2) = control.cast::<IAudioSessionControl2>() else { continue };
         let pid = control2.GetProcessId().unwrap_or(0);
         let (name, icon) = if pid == 0 {
             ("Sons do sistema".to_string(), None)
-        } else {
+        } else if let Some((name, path)) = processes.get(&pid) {
             pids.push(pid);
-            let (name, path) = processes.entry(pid).or_insert_with(|| process_info(pid));
-            let icon = path.as_deref().and_then(|exe| cached_icon(icons, exe));
-            (name.clone(), icon)
+            (name.clone(), cached_icon(icons, path))
+        } else if let Some((name, path)) = process_info(pid) {
+            let icon = cached_icon(icons, &path);
+            processes.insert(pid, (name.clone(), path));
+            pids.push(pid);
+            (name, icon)
+        } else if state == Some(AudioSessionStateInactive) {
+            // Sessão fantasma: o processo já encerrou e não há som tocando.
+            continue;
+        } else {
+            // Processo ativo inacessível (ex.: elevado): tenta extrair o nome do identificador WASAPI.
+            let name = session_exe_name(&control2).unwrap_or_else(|| format!("PID {pid}"));
+            (name, None)
         };
         let (Ok(volume), Ok(meter)) = (control.cast::<ISimpleAudioVolume>(), control.cast::<IAudioMeterInformation>())
         else {
@@ -609,28 +620,52 @@ fn read_media(manager: &MediaManager) -> Result<Media> {
     Ok(Media { title: props.Title()?.to_string(), artist: props.Artist()?.to_string(), playing })
 }
 
-/// "C:\...\chrome.exe" -> ("Chrome", Some("C:\...\chrome.exe"))
-fn process_info(pid: u32) -> (String, Option<String>) {
+/// "C:\...\chrome.exe" -> Some(("Chrome", "C:\...\chrome.exe"))
+fn process_info(pid: u32) -> Option<(String, String)> {
     let path = unsafe {
-        let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
-            return (format!("PID {pid}"), None);
-        };
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = [0u16; 512];
         let mut len = buf.len() as u32;
         let ok = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
         let _ = CloseHandle(handle);
-        if ok.is_err() {
-            return (format!("PID {pid}"), None);
-        }
+        ok.ok()?;
         String::from_utf16_lossy(&buf[..len as usize])
     };
-    let stem = std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned());
-    let mut chars = stem.as_deref().unwrap_or(&path).chars();
-    let name = match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-        None => format!("PID {pid}"),
-    };
-    (name, Some(path))
+    let name = friendly_exe_name(&path).unwrap_or_else(|| format!("PID {pid}"));
+    Some((name, path))
+}
+
+/// Tenta extrair o nome amigável do `.exe` a partir do identificador WASAPI da sessão.
+unsafe fn session_exe_name(control2: &IAudioSessionControl2) -> Option<String> {
+    let id = control2.GetSessionIdentifier().ok()?;
+    let text = id.to_string().ok();
+    CoTaskMemFree(Some(id.0 as *const std::ffi::c_void));
+    text.as_deref().and_then(exe_name_from_session_id)
+}
+
+/// Extrai o nome amigável (inicial maiúscula, sem extensão) de um caminho de executável.
+fn friendly_exe_name(path: &str) -> Option<String> {
+    let file = path.rsplit(['\\', '/']).next()?.trim();
+    if file.is_empty() {
+        return None;
+    }
+    let stem = std::path::Path::new(file).file_stem().and_then(|s| s.to_str()).unwrap_or(file);
+    let mut chars = stem.chars();
+    let first = chars.next()?;
+    Some(first.to_uppercase().chain(chars).collect())
+}
+
+/// Extrai o nome amigável do `.exe` a partir do identificador de sessão WASAPI
+/// (ex.: `"{...}|\Device\HarddiskVolume3\...\brave.exe%b{...}"` -> `Some("Brave")`).
+fn exe_name_from_session_id(id: &str) -> Option<String> {
+    let (_, after_pipe) = id.split_once('|')?;
+    let raw_path = after_pipe.split_once("%b").map_or(after_pipe, |(path, _)| path).trim();
+    let file = raw_path.rsplit(['\\', '/']).next()?;
+    let has_exe = std::path::Path::new(file).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe"));
+    if !has_exe {
+        return None;
+    }
+    friendly_exe_name(file)
 }
 
 /// Busca o ícone no cache por caminho do `.exe`, extraindo apenas na primeira vez.
@@ -744,4 +779,31 @@ fn bgra_to_rgba(bgra: &[u8]) -> Arc<[u8]> {
         }
     }
     Arc::from(rgba)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::exe_name_from_session_id;
+
+    #[test]
+    fn extrai_nome_de_identificador_wasapi_real() {
+        let id = concat!(
+            r"{0.0.0.00000000}.{11111111-2222-3333-4444-555555555555}|",
+            r"\Device\HarddiskVolume3\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+            r"%b{00000000-0000-0000-0000-000000000000}",
+        );
+        assert_eq!(exe_name_from_session_id(id).as_deref(), Some("Brave"));
+
+        let upper = r"{0.0.0.00000000}.{abc}|#\Device\HarddiskVolume3\Apps\Discord.EXE%b{def}";
+        assert_eq!(exe_name_from_session_id(upper).as_deref(), Some("Discord"));
+    }
+
+    #[test]
+    fn ignora_identificadores_vazios_ou_invalidos() {
+        assert_eq!(exe_name_from_session_id(""), None);
+        assert_eq!(exe_name_from_session_id("sem-pipe-brave.exe"), None);
+        assert_eq!(exe_name_from_session_id(r"{0.0.0.00000000}.{abc}|#%b{def}"), None);
+        assert_eq!(exe_name_from_session_id(r"{0.0.0.00000000}.{abc}|.exe%b{def}"), None);
+        assert_eq!(exe_name_from_session_id(r"{0.0.0.00000000}.{abc}|\Device\HarddiskVolume3\dir\%b{def}"), None);
+    }
 }
