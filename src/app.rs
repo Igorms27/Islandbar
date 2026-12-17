@@ -49,6 +49,8 @@ const WELCOME_SIZE: Vec2 = vec2(400.0, 548.0);
 const MAX_APPS: usize = 7;
 /// Fileira de botões para escolher a saída de som ou o microfone.
 const DEVICE_ROW_HEIGHT: f32 = 32.0;
+/// Fileira de perfis de microfone do SteelSeries Sonar.
+const SONAR_ROW_HEIGHT: f32 = 34.0;
 const DEVICES_PER_ROW: usize = 4;
 /// Mais que isso não cabe (2 fileiras de cada tipo).
 const MAX_DEVICES: usize = 2 * DEVICES_PER_ROW;
@@ -327,6 +329,7 @@ impl IslandApp {
         weather::start(wake(cc.egui_ctx.clone()));
         battery::start(wake(cc.egui_ctx.clone()));
         notifications::start(wake(cc.egui_ctx.clone()));
+        crate::sonar::start(wake(cc.egui_ctx.clone()));
         Self {
             backend: Backend::spawn(wake(cc.egui_ctx.clone())),
             mode,
@@ -776,6 +779,9 @@ impl eframe::App for IslandApp {
         if panel_open != self.panel_open {
             self.panel_open = panel_open;
             self.backend.send(Command::Panel(panel_open));
+            if panel_open {
+                crate::sonar::refresh();
+            }
         }
         let bat_ctx = (panel_open, snap.game.is_some());
         if self.sent_battery_ctx != Some(bat_ctx) {
@@ -1324,6 +1330,62 @@ impl IslandApp {
                             self.backend.send(Command::SetDevice(device.id.clone()));
                             self.pending_device = Some((device.id.clone(), Instant::now()));
                         }
+                    }
+                }
+            }
+
+            // ---- Perfis de microfone (SteelSeries Sonar) ----
+            let sonar = crate::sonar::state();
+            if sonar.available && !sonar.profiles.is_empty() {
+                let a = next_alpha(open);
+                let cy = y + SONAR_ROW_HEIGHT / 2.0 + (1.0 - a) * 12.0;
+                y += SONAR_ROW_HEIGHT + 4.0;
+                draw_mic(p, pos2(left + 14.0, cy), 8.0, fade(pal.accent, a * 0.85));
+                let gap = 6.0;
+                let chips_left = left + 38.0;
+                let count = sonar.profiles.len();
+                let chip_width = (right - chips_left - gap * (count - 1) as f32) / count as f32;
+                for (i, profile) in sonar.profiles.iter().enumerate() {
+                    let x = chips_left + i as f32 * (chip_width + gap);
+                    let chip = Rect::from_min_size(pos2(x, cy - 13.0), vec2(chip_width, 26.0));
+                    let switching = sonar.switching == Some(profile.key);
+                    let id = ui.scope_id().with(("sonar", profile.key));
+                    let resp = interactive.then(|| {
+                        let tooltip = format!("Sonar Mic · {} ({})", profile.label, profile.preset_short);
+                        ui.interact(chip, id, Sense::click()).on_hover_text(tooltip)
+                    });
+                    let hover = ui.ctx().animate_bool_with_time(id, resp.as_ref().is_some_and(|r| r.hovered()), 0.12);
+                    let radius = 13.0;
+                    if profile.active {
+                        let bg = pal.accent_soft.lerp_to_gamma(fade(pal.accent, 0.24), hover);
+                        p.rect_filled(chip, radius, fade(bg, a));
+                        p.rect_stroke(chip, radius, Stroke::new(1.0, fade(pal.accent, a * 0.85)), StrokeKind::Inside);
+                    } else {
+                        let bg = pal.surface_subtle.lerp_to_gamma(pal.surface_hover, hover);
+                        p.rect_filled(chip, radius, fade(bg, a));
+                        p.rect_stroke(chip, radius, Stroke::new(1.0, fade(pal.border, a)), StrokeKind::Inside);
+                    }
+                    let text_color = if profile.active {
+                        pal.accent
+                    } else if switching || hover > 0.5 {
+                        pal.text
+                    } else {
+                        pal.text_dim
+                    };
+                    let text = if switching {
+                        format!("{} · Trocando...", profile.label)
+                    } else {
+                        format!("{} · {}", profile.label, profile.preset_short)
+                    };
+                    let mut text_x = chip.left() + 10.0;
+                    if profile.active {
+                        p.circle_filled(pos2(chip.left() + 10.0, cy), 2.8, fade(pal.accent, a));
+                        text_x += 7.0;
+                    }
+                    let max_w = (chip.right() - 8.0 - text_x).max(16.0);
+                    text_fit(p, pos2(text_x, cy), Align2::LEFT_CENTER, &text, 11.5, fade(text_color, a), max_w);
+                    if resp.is_some_and(|r| r.clicked()) && !switching {
+                        crate::sonar::select(profile.key);
                     }
                 }
             }
@@ -2715,14 +2777,25 @@ fn devices_height(snap: &Snapshot) -> f32 {
     (device_rows(&snap.outputs) + device_rows(&snap.inputs)) as f32 * DEVICE_ROW_HEIGHT
 }
 
-/// Altura da página Som: dispositivos + "Geral" + apps.
+/// Altura extra da fileira do Sonar na página Som (0 quando indisponível).
+fn sonar_height() -> f32 {
+    let sonar = crate::sonar::state();
+    if sonar.available && !sonar.profiles.is_empty() {
+        SONAR_ROW_HEIGHT + 4.0
+    } else {
+        0.0
+    }
+}
+
+/// Altura da página Som: dispositivos + Sonar + "Geral" + apps.
 fn sound_page_height(snap: &Snapshot, strip_len: usize) -> f32 {
-    devices_height(snap) + (1 + apps_shown(snap, strip_len)) as f32 * ROW_HEIGHT
+    devices_height(snap) + sonar_height() + (1 + apps_shown(snap, strip_len)) as f32 * ROW_HEIGHT
 }
 
 /// Quantos apps cabem no mixer (além da linha "Geral").
 fn apps_shown(snap: &Snapshot, strip_len: usize) -> usize {
-    let room = (PANEL_MAX_HEIGHT - panel_fixed_height(strip_len) - devices_height(snap)) / ROW_HEIGHT - 1.0;
+    let room =
+        (PANEL_MAX_HEIGHT - panel_fixed_height(strip_len) - devices_height(snap) - sonar_height()) / ROW_HEIGHT - 1.0;
     snap.sessions.len().min(MAX_APPS).min(room.max(0.0) as usize)
 }
 

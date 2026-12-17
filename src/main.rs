@@ -12,6 +12,7 @@ mod perf;
 mod pet;
 mod platform;
 mod settings;
+mod sonar;
 mod updater;
 mod weather;
 
