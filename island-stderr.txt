@@ -1,0 +1,84 @@
+notifications: watching wpndatabase.db (last_id=0)
+volume keys: hook installed
+ifood: listening on 127.0.0.1:47615
+ui: mode=Collapsed hovered=false reveal=0.00 down=false pointer_known=false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+System { cpu: 0.0, ram_used_gb: 3.2083778, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+weather: windows location device=Some("Deny") account=None desktop=None
+weather: windows location is off, using the internet
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+weather: place names city=Some("Des Moines") locality=Some("Township of Des Moines") municipality=Some("Des Moines")
+weather: Des Moines -5° code=45 humidity=95% (Internet)
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+perf: fps=7.3 cpu=2.30% backend=1.51% backend_busy=2.191% ram=2.6MB private=35.7MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.33 gpu=15.05 game=0.64 media=5.86 volume=0.00 other=0.00
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+perf: fps=0.1 cpu=0.21% backend=0.00% backend_busy=0.078% ram=8.3MB private=36.0MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.17 gpu=0.00 game=0.61 media=0.00 volume=0.00 other=0.00
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+perf: fps=0.1 cpu=0.10% backend=0.00% backend_busy=0.080% ram=6.5MB private=36.0MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.14 gpu=0.00 game=0.65 media=0.00 volume=0.00 other=0.00
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=8000 (powershell) exclusive=false gpu=0.00 -> false
+volume keys: Up passed to Windows (no audio device)
+volume keys: Up passed to Windows (no audio device)
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+window: raised above large window 0x3014e
+perf: fps=0.1 cpu=0.31% backend=0.00% backend_busy=0.076% ram=9.5MB private=36.0MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.15 gpu=0.00 game=0.61 media=0.00 volume=0.00 other=0.00
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+perf: fps=0.1 cpu=0.00% backend=0.00% backend_busy=0.104% ram=10.7MB private=36.0MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.20 gpu=0.00 game=0.83 media=0.00 volume=0.00 other=0.00
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+perf: fps=0.1 cpu=0.00% backend=0.00% backend_busy=0.094% ram=11.3MB private=36.0MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.19 gpu=0.00 game=0.74 media=0.00 volume=0.00 other=0.00
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false

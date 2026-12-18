@@ -1,0 +1,8 @@
+notifications: watching wpndatabase.db (last_id=0)
+ifood: listening on 127.0.0.1:47615
+volume keys: hook installed
+ui: mode=Collapsed hovered=false reveal=0.00 down=false pointer_known=false
+System { cpu: 0.0, ram_used_gb: 2.8526344, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+weather: windows location device=Some("Deny") account=None desktop=None
+weather: windows location is off, using the internet
+weather: place names city=Some("Des Moines") locality=Some("Township of Des Moines") municipality=Some("Des Moines")

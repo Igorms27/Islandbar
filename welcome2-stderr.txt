@@ -1,0 +1,9 @@
+volume keys: hook installed
+notifications: watching wpndatabase.db (last_id=0)
+ifood: listening on 127.0.0.1:47615
+ui: mode=Collapsed hovered=false reveal=0.00 down=false pointer_known=false
+System { cpu: 0.0, ram_used_gb: 2.7566032, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+weather: windows location device=Some("Deny") account=None desktop=None
+weather: windows location is off, using the internet
+weather: place names city=Some("Quincy") locality=Some("Quincy") municipality=Some("Quincy")
+perf: fps=4.7 cpu=2.78% backend=1.92% backend_busy=2.055% ram=2.4MB private=36.3MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.33 gpu=19.76 game=0.02 media=0.39 volume=0.00 other=0.00

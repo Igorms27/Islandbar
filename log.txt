@@ -1,0 +1,180 @@
+mesa: cached
+dlls next to exe: clon12compiler.dll, dxil.dll, libdlclose-skip.dll, libEGL.dll, libgallium_wgl.dll, libGLESv1_CM.dll, libGLESv2.dll, libspirv_to_dxil.dll, libVkLayer_MESA_overlay.dll, libVkLayer_MESA_vram_report_limit.dll, openclon12.dll, opengl32.dll, va_win32.dll, va.dll, vaon12_drv_video.dll, vulkan_dzn.dll, vulkan_lvp.dll
+screen: {X=0,Y=0,Width=1024,Height=768}
+island app running: True
+island start: hwnd=327778 style=0x96000000 exstyle=0x080800B8 rect=242,0,782,620 client=540x620 foreground=131458
+perf idle:
+
+perf: fps=7.3 cpu=2.30% backend=1.51% backend_busy=2.191% ram=2.6MB private=35.7MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.33 gpu=15.05 game=0.64 media=5.86 volume=0.00 other=0.00
+perf: fps=0.1 cpu=0.21% backend=0.00% backend_busy=0.078% ram=8.3MB private=36.0MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.17 gpu=0.00 game=0.61 media=0.00 volume=0.00 other=0.00
+
+
+island expanded: hwnd=327778 style=0x96000000 exstyle=0x080800B8 rect=242,0,782,620 client=540x620 foreground=131458
+weather lines: weather: windows location device=Some("Deny") account=None desktop=None | weather: windows location is off, using the internet | weather: place names city=Some("Des Moines") locality=Some("Township of Des Moines") municipality=Some("Des Moines") | weather: Des Moines -5° code=45 humidity=95% (Internet)
+island end: hwnd=327778 style=0x96000000 exstyle=0x080800B8 rect=242,0,782,620 client=540x620 foreground=131458
+depois de clicar fora: barra de titulo: nao (agora 255,170,40 255,170,40 255,170,40; antes 255,170,40 255,170,40 255,170,40)
+ghost: ui after click: ui: mode=Collapsed hovered=false reveal=0.00 down=false pointer_known=false
+depois do Ctrl: barra de titulo: nao (agora 255,170,40 255,170,40 255,170,40; antes 255,170,40 255,170,40 255,170,40)
+depois do Ctrl (3 s): barra de titulo: nao (agora 255,170,40 255,170,40 255,170,40; antes 255,170,40 255,170,40 255,170,40)
+volume keys: volume keys: hook installed | volume keys: Up passed to Windows (no audio device) | volume keys: Up passed to Windows (no audio device)
+fake game running: True
+island visible over topmost game: False (pixel 20,53,115)
+perf in game:
+
+perf: fps=0.1 cpu=0.00% backend=0.00% backend_busy=0.104% ram=10.7MB private=36.0MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.20 gpu=0.00 game=0.83 media=0.00 volume=0.00 other=0.00
+
+
+  try 1: panel did not open
+  try 2: panel did not open
+  try 3: panel did not open
+  try 4: panel did not open
+clicks during game that opened the panel: 0 of 4
+game detection: 
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+game: fullscreen pid=6368 (fake_game) exclusive=false gpu=0.00 -> false
+
+
+island last readings: 
+System { cpu: 0.0, ram_used_gb: 3.2083778, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+
+
+fake game stderr: 
+group before: 
+denied app running: True
+group after: 
+denied last readings: 
+System { cpu: 0.0, ram_used_gb: 2.8526344, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+
+
+mesa: cached
+dlls next to exe: clon12compiler.dll, dxil.dll, libdlclose-skip.dll, libEGL.dll, libgallium_wgl.dll, libGLESv1_CM.dll, libGLESv2.dll, libspirv_to_dxil.dll, libVkLayer_MESA_overlay.dll, libVkLayer_MESA_vram_report_limit.dll, openclon12.dll, opengl32.dll, va_win32.dll, va.dll, vaon12_drv_video.dll, vulkan_dzn.dll, vulkan_lvp.dll
+screen: {X=0,Y=0,Width=1024,Height=768}
+alarm app running: True
+alarm start: hwnd=196956 style=0x96000000 exstyle=0x080800B8 rect=242,0,782,620 client=540x620 foreground=197098
+alarm after typing: hwnd=196956 style=0x96000000 exstyle=0x080800B8 rect=242,0,782,620 client=540x620 foreground=65714
+depois de digitar: barra de titulo: nao (agora 147,191,216 148,192,217 145,187,212; antes 147,191,216 148,192,217 145,187,212)
+keyboard lines: 
+depois de digitar e clicar fora: barra de titulo: nao (agora 147,191,216 148,192,217 145,187,212; antes 147,191,216 148,192,217 145,187,212)
+depois de digitar e clicar fora (12 s): barra de titulo: nao (agora 147,191,216 148,192,217 145,187,212; antes 147,191,216 148,192,217 145,187,212)
+perf with alarm counting:
+
+perf: fps=7.0 cpu=2.49% backend=1.52% backend_busy=2.169% ram=2.4MB private=35.7MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.30 gpu=14.69 game=0.03 media=6.64 volume=0.00 other=0.00
+
+
+alarm last readings: 
+System { cpu: 0.0, ram_used_gb: 3.2062683, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+
+
+alarm saved after closing: 1797605015
+wake-up task: 2026-12-18T14:43:35 -> --alarm
+alarm-again app running: True
+alarm restore: alarm: restored 14:43:35 (counting: true)
+alarm-again last readings: 
+System { cpu: 0.0, ram_used_gb: 2.8849945, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+
+
+ring app running: True
+alarm lines: 
+alarm: wake-up task set for 14:34:04
+alarm: wake-up task removed
+alarm: ringing (sound started: true)
+alarm: sound stopped
+
+
+ring last readings: 
+System { cpu: 0.0, ram_used_gb: 2.7663956, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.055555582, ram_used_gb: 2.765812, ram_total_gb: 15.994869, gpu: Some(0.97477424), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.04104483, ram_used_gb: 2.7722282, ram_total_gb: 15.994869, gpu: Some(0.9112113), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.079710126, ram_used_gb: 2.7659416, ram_total_gb: 15.994869, gpu: Some(0.8343848), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+
+
+alarm saved after ringing: 
+wake-up task after ringing: none
+closed app running: True
+closed lines: alarm: wake-up task set for 14:34:20
+closed last readings: 
+System { cpu: 0.0, ram_used_gb: 2.7685966, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+
+
+islands running after closing: 0
+islands running at alarm time: 1 (expected 1, opened by Windows)
+wake-up task after waking: none
+welcome app running: True
+welcome start: hwnd=589944 style=0x96000000 exstyle=0x080800B8 rect=242,0,782,620 client=540x620 foreground=65714
+extension folder:  (expected background.js, bridge.js, manifest.json, page.js)
+settings saved:  (expected temp=gpu;show=cpu,gpu,ram,temp;pet=ghost;weather=on)
+welcome lines: temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters) | temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters) | temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters) | temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+welcome last readings: 
+System { cpu: 0.2631579, ram_used_gb: 2.7666512, ram_total_gb: 15.994869, gpu: Some(0.76559764), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.328125, ram_used_gb: 2.7557182, ram_total_gb: 15.994869, gpu: Some(0.70073736), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.20220596, ram_used_gb: 2.7512093, ram_total_gb: 15.994869, gpu: Some(0.80976546), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.2169118, ram_used_gb: 2.7488327, ram_total_gb: 15.994869, gpu: Some(0.80676407), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.19029856, ram_used_gb: 2.7480354, ram_total_gb: 15.994869, gpu: Some(0.82186717), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.22014928, ram_used_gb: 2.7439804, ram_total_gb: 15.994869, gpu: Some(0.742137), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.21323532, ram_used_gb: 2.7421112, ram_total_gb: 15.994869, gpu: Some(0.825791), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.22014928, ram_used_gb: 2.7408218, ram_total_gb: 15.994869, gpu: Some(0.7585147), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+
+
+welcome2 app running: True
+after restart: 
+perf idle with pet:
+
+perf: fps=4.7 cpu=2.78% backend=1.92% backend_busy=2.055% ram=2.4MB private=36.3MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.33 gpu=19.76 game=0.02 media=0.39 volume=0.00 other=0.00
+
+
+welcome2 last readings: 
+System { cpu: 0.0, ram_used_gb: 2.7566032, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+
+
+ifood app running: True
+ifood: hwnd=786784 style=0x96000000 exstyle=0x080800B8 rect=242,0,782,620 client=540x620 foreground=65714
+order shipping: 204
+from a website (expected 403): 403
+without origin (expected 403): 403
+ifood/notif lines: notifications: watching wpndatabase.db (last_id=0) | ifood: listening on 127.0.0.1:47615 | ifood: order 0a1b2c3d Shipping eta=20:10-20:25 chats=1 | notif: external #1000000000 iFood — A caminho
+ifood last readings: 
+System { cpu: 0.0, ram_used_gb: 2.7407799, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.063186824, ram_used_gb: 2.7374458, ram_total_gb: 15.994869, gpu: Some(0.7035437), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.09782612, ram_used_gb: 2.7410736, ram_total_gb: 15.994869, gpu: Some(0.8375549), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.066176474, ram_used_gb: 2.7294617, ram_total_gb: 15.994869, gpu: Some(0.771454), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.06249994, ram_used_gb: 2.7288666, ram_total_gb: 15.994869, gpu: Some(0.9182382), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+
+
+extension seen (registry): 1797604499
+ifood-welcome app running: True
+ifood-welcome last readings: 
+System { cpu: 0.0, ram_used_gb: 2.7496033, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.0, ram_used_gb: 2.749874, ram_total_gb: 15.994869, gpu: Some(0.6366432), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.0, ram_used_gb: 2.7498817, ram_total_gb: 15.994869, gpu: Some(0.6366432), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+System { cpu: 0.123134255, ram_used_gb: 2.7492905, ram_total_gb: 15.994869, gpu: Some(0.8329568), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+
+
+location app running: True
+location: hwnd=917856 style=0x96000000 exstyle=0x080800B8 rect=242,0,782,620 client=540x620 foreground=65714
+location lines: 
+location last readings: 
+System { cpu: 0.0, ram_used_gb: 2.739914, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+
+
+battery app running: True
+battery: hwnd=655420 style=0x96000000 exstyle=0x080800B8 rect=242,0,782,620 client=540x620 foreground=65714
+battery last readings: 
+System { cpu: 0.0, ram_used_gb: 2.7376556, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.07758623, ram_used_gb: 2.7375374, ram_total_gb: 15.994869, gpu: Some(0.97278327), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.07246375, ram_used_gb: 2.7464867, ram_total_gb: 15.994869, gpu: Some(0.93138415), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.023809552, ram_used_gb: 2.7409325, ram_total_gb: 15.994869, gpu: Some(0.98462456), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Pick(Auto) }
+System { cpu: 0.14393938, ram_used_gb: 2.7288628, ram_total_gb: 15.994869, gpu: Some(0.85698223), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Pick(Auto) }
+
+
+notif app running: True
+notif: hwnd=983162 style=0x96000000 exstyle=0x080800B8 rect=242,0,782,620 client=540x620 foreground=65714
+notif lines: 
+notif last readings: 
+System { cpu: 0.0, ram_used_gb: 2.7372246, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.03759396, ram_used_gb: 2.736908, ram_total_gb: 15.994869, gpu: Some(0.9548307), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.097014904, ram_used_gb: 2.7383919, ram_total_gb: 15.994869, gpu: Some(0.90278673), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.07089555, ram_used_gb: 2.7349014, ram_total_gb: 15.994869, gpu: Some(0.80228573), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+
+

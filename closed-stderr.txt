@@ -1,0 +1,7 @@
+volume keys: hook installed
+store: Alarm = 1797604460
+ifood: listening on 127.0.0.1:47615
+notifications: watching wpndatabase.db (last_id=0)
+ui: mode=Collapsed hovered=false reveal=0.00 down=false pointer_known=false
+alarm: wake-up task set for 14:34:20
+System { cpu: 0.0, ram_used_gb: 2.7685966, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }

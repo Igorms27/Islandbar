@@ -1,0 +1,40 @@
+volume keys: hook installed
+notifications: watching wpndatabase.db (last_id=0)
+ifood: listening on 127.0.0.1:47615
+ui: mode=Collapsed hovered=false reveal=0.00 down=false pointer_known=false
+System { cpu: 0.0, ram_used_gb: 2.7407799, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+store: Extension = 1797604499
+ifood: order 0a1b2c3d Shipping eta=20:10-20:25 chats=1
+notif: external #1000000000 iFood — A caminho
+ui: mode=Notification hovered=false reveal=0.04 down=false pointer_known=false
+System { cpu: 0.063186824, ram_used_gb: 2.7374458, ram_total_gb: 15.994869, gpu: Some(0.7035437), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+ui: mode=Notification hovered=false reveal=0.21 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=0.37 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=0.56 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=0.77 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=0.92 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=1.02 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=1.07 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=1.08 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=1.07 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=1.06 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=1.05 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=1.04 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=1.03 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=1.02 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=1.01 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=1.00 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=0.99 down=false pointer_known=false
+ui: mode=Notification hovered=false reveal=1.00 down=false pointer_known=false
+System { cpu: 0.09782612, ram_used_gb: 2.7410736, ram_total_gb: 15.994869, gpu: Some(0.8375549), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+weather: windows location device=Some("Deny") account=None desktop=None
+weather: windows location is off, using the internet
+ui: mode=Notification hovered=true reveal=1.00 down=false pointer_known=false
+weather: place names city=Some("Quincy") locality=Some("Quincy") municipality=Some("Quincy")
+ui: mode=Notification hovered=true reveal=1.00 down=false pointer_known=true
+weather: Quincy 1° code=3 humidity=90% (Internet)
+ui: mode=Notification hovered=true reveal=1.00 down=true pointer_known=true
+System { cpu: 0.066176474, ram_used_gb: 2.7294617, ram_total_gb: 15.994869, gpu: Some(0.771454), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+ui: mode=Notification hovered=true reveal=1.00 down=false pointer_known=true
+ui: mode=Collapsed hovered=true reveal=1.00 down=false pointer_known=true
+System { cpu: 0.06249994, ram_used_gb: 2.7288666, ram_total_gb: 15.994869, gpu: Some(0.9182382), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }

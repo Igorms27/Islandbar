@@ -1,0 +1,70 @@
+volume keys: hook installed
+store: Alarm = 1797604444
+notifications: watching wpndatabase.db (last_id=0)
+ifood: listening on 127.0.0.1:47615
+ui: mode=Collapsed hovered=false reveal=0.00 down=false pointer_known=false
+alarm: wake-up task set for 14:34:04
+System { cpu: 0.0, ram_used_gb: 2.7663956, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+store: Alarm removed
+alarm: wake-up task removed
+alarm: ringing (sound started: true)
+ui: mode=Ringing hovered=false reveal=0.03 down=false pointer_known=false
+System { cpu: 0.055555582, ram_used_gb: 2.765812, ram_total_gb: 15.994869, gpu: Some(0.97477424), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+ui: mode=Ringing hovered=false reveal=0.11 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=0.47 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=0.71 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=0.88 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=0.95 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=0.99 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=1.03 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=1.06 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=1.07 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=1.08 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=1.07 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=1.06 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=1.05 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=1.04 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=1.03 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=1.02 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=1.01 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=1.00 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=0.99 down=false pointer_known=false
+ui: mode=Ringing hovered=false reveal=1.00 down=false pointer_known=false
+System { cpu: 0.04104483, ram_used_gb: 2.7722282, ram_total_gb: 15.994869, gpu: Some(0.9112113), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+ui: mode=Ringing hovered=true reveal=1.00 down=false pointer_known=false
+ui: mode=Ringing hovered=true reveal=1.00 down=false pointer_known=true
+ui: mode=Ringing hovered=true reveal=1.00 down=true pointer_known=true
+ui: mode=Ringing hovered=true reveal=1.00 down=false pointer_known=true
+alarm: sound stopped
+ui: mode=Collapsed hovered=true reveal=1.00 down=false pointer_known=true
+ui: mode=Collapsed hovered=false reveal=1.00 down=false pointer_known=true
+ui: mode=Collapsed hovered=false reveal=1.00 down=false pointer_known=false
+weather: windows location device=Some("Deny") account=None desktop=None
+weather: windows location is off, using the internet
+System { cpu: 0.079710126, ram_used_gb: 2.7659416, ram_total_gb: 15.994869, gpu: Some(0.8343848), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+ui: mode=Collapsed hovered=false reveal=0.96 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=0.89 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=0.79 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=0.67 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=0.54 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=0.42 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=0.22 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=0.14 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=0.07 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=0.02 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=-0.02 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=-0.05 down=false pointer_known=false
+weather: place names city=Some("Quincy") locality=Some("Quincy") municipality=Some("Quincy")
+ui: mode=Collapsed hovered=false reveal=-0.07 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=-0.08 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=-0.07 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=-0.06 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=-0.05 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=-0.04 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=-0.03 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=-0.02 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=-0.01 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=-0.00 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=0.00 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=0.01 down=false pointer_known=false
+ui: mode=Collapsed hovered=false reveal=0.00 down=false pointer_known=false
