@@ -6,6 +6,7 @@
 
 use super::{Command, Device, Game, Media, Session, Shared, Snapshot, System, Temps, VolumeKey, Wake};
 use std::sync::mpsc::Receiver;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
@@ -35,6 +36,8 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
     }
 
     let mut panel = false;
+    let mut visible = true;
+    let mut welcome = false;
     let mut had_sound = false;
     let mut last_system: Option<Instant> = None;
 
@@ -78,57 +81,76 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
                     }
                 }
                 Command::Panel(open) => panel = open,
-                Command::Stats { settings, welcome } => {
-                    crate::perf::line(format!("stats: {settings:?} welcome={welcome}"));
+                Command::Visible(shown) => {
+                    visible = shown;
+                    if shown {
+                        last_system = None;
+                    }
+                }
+                Command::Stats { settings, welcome: open } => {
+                    welcome = open;
+                    crate::perf::line(format!("stats: {settings:?} welcome={open}"));
                 }
             }
         }
 
+        let awake = visible || panel || welcome;
         let t = start.elapsed().as_secs_f32();
-        let playing = !silent && snap.media.as_ref().is_some_and(|m| m.playing);
-        let mut master_peak = 0.0f32;
-        for (i, s) in snap.sessions.iter_mut().enumerate() {
-            let k = i as f32;
-            let wave = ((t * (5.0 + k * 1.7)).sin() * (t * (1.3 + k)).sin()).abs();
-            let active = !silent && if i == 0 { playing } else { i == 1 };
-            s.peak = if active && !s.muted { wave * s.volume } else { 0.0 };
-            master_peak = master_peak.max(s.peak);
-        }
-        snap.master_peak = if snap.master_muted { 0.0 } else { master_peak * snap.master };
+        if awake {
+            let playing = !silent && snap.media.as_ref().is_some_and(|m| m.playing);
+            let mut master_peak = 0.0f32;
+            for (i, s) in snap.sessions.iter_mut().enumerate() {
+                let k = i as f32;
+                let wave = ((t * (5.0 + k * 1.7)).sin() * (t * (1.3 + k)).sin()).abs();
+                let active = !silent && if i == 0 { playing } else { i == 1 };
+                s.peak = if active && !s.muted { wave * s.volume } else { 0.0 };
+                master_peak = master_peak.max(s.peak);
+            }
+            snap.master_peak = if snap.master_muted { 0.0 } else { master_peak * snap.master };
 
-        // Como no Windows: números do sistema e detecção de jogo uma vez por segundo.
-        if last_system.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {
-            last_system = Some(Instant::now());
-            changed = true;
-            crate::perf::record_backend_thread();
-            snap.system = System {
-                cpu: 0.32 + 0.25 * (t * 0.7).sin(),
-                ram_used_gb: 9.6 + (t * 0.2).sin(),
-                ram_total_gb: 16.0,
-                gpu: Some(0.45 + 0.3 * (t * 0.5).sin()),
-                temps: Temps { board: Some(31.0), gpu: Some(58.0 + 9.0 * (t * 0.4).sin()), disk: Some(38.0) },
-            };
-            // ISLANDBAR_DEBUG_GAME=1 simula um jogo em tela cheia depois de 3 segundos.
-            if debug_game && t > 3.0 {
+            // Como no Windows: números do sistema e detecção de jogo uma vez por segundo.
+            if last_system.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {
+                last_system = Some(Instant::now());
+                changed = true;
+                crate::perf::record_backend_thread();
+                snap.system = System {
+                    cpu: 0.32 + 0.25 * (t * 0.7).sin(),
+                    ram_used_gb: 9.6 + (t * 0.2).sin(),
+                    ram_total_gb: 16.0,
+                    gpu: Some(0.45 + 0.3 * (t * 0.5).sin()),
+                    temps: Temps { board: Some(31.0), gpu: Some(58.0 + 9.0 * (t * 0.4).sin()), disk: Some(38.0) },
+                };
+                // ISLANDBAR_DEBUG_GAME=1 simula um jogo em tela cheia depois de 3 segundos.
+                if debug_game && t > 3.0 {
+                    snap.game = Some(Game { name: "Jogo de teste".into() });
+                }
+            }
+
+            // O som começou: a interface precisa acordar para dançar (fora do modo jogo).
+            let sound = snap.master_peak > 0.005;
+            if sound && !had_sound && (snap.game.is_none() || panel) {
+                changed = true;
+            }
+            had_sound = sound;
+        } else {
+            snap.master_peak = 0.0;
+            had_sound = false;
+            if debug_game && t > 3.0 && snap.game.is_none() {
                 snap.game = Some(Game { name: "Jogo de teste".into() });
+                changed = true;
             }
         }
 
-        // O som começou: a interface precisa acordar para dançar (fora do modo jogo).
-        let sound = snap.master_peak > 0.005;
-        if sound && !had_sound && (snap.game.is_none() || panel) {
-            changed = true;
-        }
-        had_sound = sound;
-
-        if let Ok(mut shared) = state.lock() {
-            *shared = snap.clone();
+        if awake || changed {
+            if let Ok(mut shared) = state.lock() {
+                *shared = Arc::new(snap.clone());
+            }
         }
         if changed {
             wake();
         }
         crate::perf::add_backend_busy(started);
-        std::thread::sleep(Duration::from_millis(33));
+        std::thread::sleep(Duration::from_millis(if awake { 33 } else { 250 }));
     }
 }
 

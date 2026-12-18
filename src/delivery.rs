@@ -285,7 +285,7 @@ fn short(id: &str) -> &str {
 
 /// Começa a escutar a extensão e encaminha novidades como notificações no notch.
 pub fn start() {
-    let spawned = std::thread::Builder::new().name("ifood".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("ifood".into()).stack_size(256 * 1024).spawn(move || {
         extension::refresh();
         // A porta pode estar com a ilha anterior por um instante (ex.: logo
         // depois de uma atualização): tenta de novo até ela sair.

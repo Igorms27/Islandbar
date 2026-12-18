@@ -106,7 +106,7 @@ function Pixel($x, $y) {
 # Pontos da janela da ilha onde a barra de título antiga apareceria (o topo
 # da janela, fora da ilha). Fora da ilha a janela é transparente: o ponto tem
 # que ter a mesma cor de quando a ilha acabou de abrir.
-function TitlePoints($r) { @(@(($r.L + 30), ($r.T + 10)), @(($r.L + 160), ($r.T + 20)), @(($r.R - 30), ($r.T + 10))) }
+function TitlePoints($r) { @(@(($r.L + 8), ($r.T + 10)), @(($r.L + 20), ($r.T + 20)), @(($r.R - 8), ($r.T + 10))) }
 function TitleBase($r) { TitlePoints $r | ForEach-Object { Pixel $_[0] $_[1] } }
 function TitleCheck($label, $r, $base) {
   $now = TitlePoints $r | ForEach-Object { Pixel $_[0] $_[1] }

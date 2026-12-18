@@ -8,7 +8,7 @@
 
 use super::game::GameWatcher;
 use super::sysmon::{SystemMonitor, TempRead, Wanted};
-use super::{AppIcon, Command, Device, Game, Media, Session, Shared, System, VolumeKey, Wake};
+use super::{AppIcon, Command, Device, Game, Media, Session, Shared, Snapshot, System, VolumeKey, Wake};
 use crate::settings::Settings;
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
@@ -52,8 +52,13 @@ const FAST: Duration = Duration::from_millis(33);
 /// Em repouso: só acompanha o volume (para o aviso das teclas de volume) e
 /// percebe quando um som começa.
 const SLOW: Duration = Duration::from_millis(100);
+/// Com a ilha 100% escondida (auto-hide) e o painel fechado: só acompanha
+/// volume externo e detecção leve de jogo.
+const HIDDEN: Duration = Duration::from_millis(250);
 /// CPU, RAM, GPU e detecção de jogo.
 const SYSTEM_EVERY: Duration = Duration::from_millis(1000);
+/// Detecção leve de jogo quando a ilha está escondida.
+const HIDDEN_GAME_EVERY: Duration = Duration::from_millis(1500);
 /// Lista de apps com som. Só é lida com o painel aberto.
 const SESSIONS_EVERY: Duration = Duration::from_millis(1000);
 /// Com o painel fechado basta notar a troca de fone/caixa de som.
@@ -159,11 +164,15 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
     let mut outputs: Vec<Device> = Vec::new();
     let mut inputs: Vec<Device> = Vec::new();
 
-    // O painel está aberto? (A interface avisa.)
+    // O painel está aberto? A ilha está visível? (A interface avisa.)
     let mut panel = false;
+    let mut visible = true;
     // O que aparece na ilha e se o cartão inicial está aberto (a interface avisa).
     let mut settings = Settings::default();
     let mut welcome = false;
+    // Cópia local do último Snapshot publicado para evitar alocar quando nada mudou.
+    let mut snap = Snapshot::default();
+    let empty_gpu: HashMap<u32, f32> = HashMap::new();
     // Quando cada leitura periódica deve acontecer de novo.
     let start = Instant::now();
     let (mut audio_due, mut system_due, mut media_due, mut next_tick) = (start, start, start, start);
@@ -186,6 +195,13 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
                     if open {
                         // Busca agora mesmo o que só o painel mostra.
                         (audio_due, system_due, media_due, devices_due, next_tick) = (now, now, now, now, now);
+                    }
+                }
+                Ok(Command::Visible(shown)) => {
+                    visible = shown;
+                    if shown {
+                        // Voltou a ficar visível: atualiza áudio, sistema e mídia na hora.
+                        (audio_due, system_due, media_due, next_tick) = (now, now, now, now);
                     }
                 }
                 Ok(Command::Stats { settings: new, welcome: open }) => {
@@ -220,6 +236,7 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
             }
         }
         let now = Instant::now();
+        let awake = visible || panel || welcome;
 
         // Dispositivo de saída e, com o painel aberto, a lista de apps. Assim a
         // gente acompanha apps abrindo/fechando e troca de fone/caixa de som.
@@ -256,33 +273,46 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
         }
 
         if now >= system_due {
-            system_due = now + SYSTEM_EVERY;
-            let started = Instant::now();
-            let fullscreen = games.look();
-            crate::perf::add_section("game", started);
-            // A GPU aparece no painel, no modo jogo e, se escolhida, na pílula
-            // (sem música). A temperatura, no painel e onde foi escolhida.
-            let pill_stats = media.is_none() || fullscreen;
-            let temp = if welcome {
-                TempRead::All
-            } else if panel || (settings.show_temp && pill_stats) {
-                TempRead::Pick(settings.temp)
+            if awake {
+                system_due = now + SYSTEM_EVERY;
+                let started = Instant::now();
+                let fullscreen = games.look();
+                crate::perf::add_section("game", started);
+                // A GPU aparece no painel, no modo jogo e, se escolhida, na pílula
+                // (sem música). A temperatura, no painel e onde foi escolhida.
+                let pill_stats = media.is_none() || fullscreen;
+                let temp = if welcome {
+                    TempRead::All
+                } else if panel || (settings.show_temp && pill_stats) {
+                    TempRead::Pick(settings.temp)
+                } else {
+                    TempRead::Off
+                };
+                let wanted = Wanted { gpu: panel || welcome || fullscreen || (media.is_none() && settings.gpu), temp };
+                system = monitor.read(wanted);
+                let started = Instant::now();
+                game = games.update(&monitor.gpu_by_pid);
+                crate::perf::add_section("game", started);
+                changed = true;
+                crate::perf::record_backend_thread();
+                if debug_system {
+                    crate::perf::line(format!("{system:?} game={game:?} audio={} {wanted:?}", audio.is_some()));
+                }
             } else {
-                TempRead::Off
-            };
-            let wanted = Wanted { gpu: panel || welcome || fullscreen || (media.is_none() && settings.gpu), temp };
-            system = monitor.read(wanted);
-            let started = Instant::now();
-            game = games.update(&monitor.gpu_by_pid);
-            crate::perf::add_section("game", started);
-            changed = true;
-            crate::perf::record_backend_thread();
-            if debug_system {
-                crate::perf::line(format!("{system:?} game={game:?} audio={} {wanted:?}", audio.is_some()));
+                // Ilha escondida: pula sysmon (CPU/GPU/RAM/temp) e mantém só a detecção leve de jogo.
+                system_due = now + HIDDEN_GAME_EVERY;
+                let started = Instant::now();
+                let _ = games.look();
+                let next_game = games.update(&empty_gpu);
+                crate::perf::add_section("game", started);
+                if next_game != game {
+                    game = next_game;
+                    changed = true;
+                }
             }
         }
 
-        if now >= media_due {
+        if awake && now >= media_due {
             media_due = now + if panel { MEDIA_EVERY_OPEN } else { MEDIA_EVERY };
             let started = Instant::now();
             if media_mgr.is_none() {
@@ -296,9 +326,9 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
             crate::perf::add_section("media", started);
         }
 
-        // Volume e pico do som: três consultas rápidas por volta.
+        // Volume e pico do som: com a ilha escondida, só acompanha volume/mudo.
         let started = Instant::now();
-        let master = match audio.as_ref().map(|a| unsafe { read_master(a) }) {
+        let master = match audio.as_ref().map(|a| unsafe { read_master(a, awake) }) {
             Some(Ok(master)) => Some(master),
             Some(Err(_)) => {
                 // O dispositivo sumiu (fone desconectado...): procura outro logo.
@@ -312,13 +342,15 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
         let sessions = if panel { audio.as_ref().map(|a| unsafe { read_sessions(a) }) } else { None };
         crate::perf::add_section("volume", started);
 
-        let peak = master.map_or(0.0, |(_, _, peak)| peak);
-        let sound = peak > SOUND;
+        let peak = if awake { master.map_or(0.0, |(_, _, peak)| peak) } else { 0.0 };
+        let sound = awake && peak > SOUND;
         if sound {
             last_sound = Some(now);
+        } else if !awake {
+            last_sound = None;
         }
         // No modo jogo a ilha fica quieta: não dança com o som.
-        let quiet = game.is_some() && !panel;
+        let quiet = !awake || (game.is_some() && !panel);
         if sound && !had_sound && !quiet {
             changed = true;
         }
@@ -333,23 +365,35 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
         }
 
         let started = Instant::now();
-        if let Ok(mut shared) = state.lock() {
-            if let Some((volume, muted, peak)) = master {
-                shared.master = volume;
-                shared.master_muted = muted;
-                shared.master_peak = peak;
-            } else {
-                shared.master_peak = 0.0;
+        let mut publish = changed;
+        if let Some((volume, muted, peak)) = master {
+            if (snap.master - volume).abs() > f32::EPSILON
+                || snap.master_muted != muted
+                || (snap.master_peak - peak).abs() > f32::EPSILON
+            {
+                snap.master = volume;
+                snap.master_muted = muted;
+                snap.master_peak = peak;
+                publish = true;
             }
-            if let Some(sessions) = sessions {
-                shared.sessions = sessions;
-            }
-            if changed {
-                shared.outputs.clone_from(&outputs);
-                shared.inputs.clone_from(&inputs);
-                shared.system = system;
-                shared.game.clone_from(&game);
-                shared.media.clone_from(&media);
+        } else if snap.master_peak != 0.0 {
+            snap.master_peak = 0.0;
+            publish = true;
+        }
+        if let Some(sessions) = sessions {
+            snap.sessions = sessions;
+            publish = true;
+        }
+        if changed {
+            snap.outputs.clone_from(&outputs);
+            snap.inputs.clone_from(&inputs);
+            snap.system = system;
+            snap.game.clone_from(&game);
+            snap.media.clone_from(&media);
+        }
+        if publish {
+            if let Ok(mut shared) = state.lock() {
+                *shared = Arc::new(snap.clone());
             }
         }
 
@@ -360,7 +404,14 @@ pub fn run(state: Shared, rx: Receiver<Command>, wake: Wake) {
 
         crate::perf::add_backend_busy(now);
         let lively = panel || (!quiet && last_sound.is_some_and(|at| now - at < SOUND_LINGER));
-        next_tick = now + if lively { FAST } else { SLOW };
+        next_tick = now
+            + if !awake {
+                HIDDEN
+            } else if lively {
+                FAST
+            } else {
+                SLOW
+            };
     }
 }
 
@@ -379,10 +430,12 @@ unsafe fn refresh_audio(
     };
     let device = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
     let id = device.GetId()?;
-    let id_text = id.as_wide().to_vec();
+    let wide = id.as_wide();
+    let changed = audio.as_ref().is_none_or(|a| a.id.as_slice() != wide);
+    let id_text = changed.then(|| wide.to_vec());
     CoTaskMemFree(Some(id.0 as *const std::ffi::c_void));
 
-    if audio.as_ref().is_none_or(|a| a.id != id_text) {
+    if let Some(id_text) = id_text {
         *audio = Some(Audio {
             id: id_text,
             endpoint: device.Activate(CLSCTX_ALL, None)?,
@@ -445,11 +498,11 @@ unsafe fn list_streams(
     Ok(streams)
 }
 
-/// (volume, mudo, pico) do dispositivo de saída.
-unsafe fn read_master(audio: &Audio) -> Result<(f32, bool, f32)> {
+/// (volume, mudo, pico) do dispositivo de saída. Pula a leitura de pico quando `read_peak` é `false`.
+unsafe fn read_master(audio: &Audio, read_peak: bool) -> Result<(f32, bool, f32)> {
     let volume = audio.endpoint.GetMasterVolumeLevelScalar()?;
     let muted = audio.endpoint.GetMute()?.as_bool();
-    let peak = audio.meter.GetPeakValue().unwrap_or(0.0);
+    let peak = if read_peak { audio.meter.GetPeakValue().unwrap_or(0.0) } else { 0.0 };
     Ok((volume, muted, peak))
 }
 
@@ -549,7 +602,11 @@ unsafe fn apply(cmd: Command, audio: Option<&Audio>, media: Option<&MediaManager
             current_session(media)?.TrySkipPreviousAsync()?;
         }
         // Tratados no laço principal.
-        Command::Panel(_) | Command::Stats { .. } | Command::SetDevice(_) | Command::VolumeKey(_) => {}
+        Command::Panel(_)
+        | Command::Visible(_)
+        | Command::Stats { .. }
+        | Command::SetDevice(_)
+        | Command::VolumeKey(_) => {}
     }
     Ok(())
 }

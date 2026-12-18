@@ -23,7 +23,7 @@ use crate::weather::{self, Detail, Weather};
 
 /// Tamanho da janela invisível que contém a ilha (em monitores menores que
 /// isso, encolhe para caber na tela).
-pub const WINDOW_SIZE: [f32; 2] = [1240.0, 640.0];
+pub const WINDOW_SIZE: [f32; 2] = [540.0, 620.0];
 
 const TOP_MARGIN: f32 = 0.0;
 const PILL_HEIGHT: f32 = 38.0;
@@ -93,6 +93,8 @@ const LEAVE_SECONDS: f32 = 0.45;
 const AMBIENT_FRAME: Duration = Duration::from_millis(30);
 /// Parada, a ilha confere se está tudo certo de tempos em tempos, por garantia.
 const REST_FRAME: Duration = Duration::from_secs(2);
+/// Escondida pelo auto-hide, entra em sono profundo (acorda por cursor, volume, alarme ou notificação).
+const HIDDEN_FRAME: Duration = Duration::from_secs(15);
 /// Passo máximo de uma animação (um quadro atrasado não vira um salto).
 const MAX_DT: f32 = 0.05;
 /// Nível a partir do qual consideramos que há som tocando.
@@ -296,6 +298,10 @@ pub struct IslandApp {
     resting: bool,
     /// Último aviso mandado ao backend sobre o painel estar aberto.
     panel_open: bool,
+    /// Último estado de visibilidade informado ao backend.
+    sent_visible: Option<bool>,
+    /// Cache do relógio "HH:MM" na pílula (só formata quando o minuto muda).
+    clock_cache: (u32, u32, String),
     /// Última vez em que a ilha esteve em uso.
     last_busy: Instant,
     /// A memória parada já foi devolvida desde o último uso.
@@ -390,6 +396,8 @@ impl IslandApp {
             last_frame: None,
             resting: false,
             panel_open: false,
+            sent_visible: None,
+            clock_cache: (u32::MAX, u32::MAX, String::new()),
             last_busy: Instant::now(),
             trimmed: false,
             pinned,
@@ -507,8 +515,12 @@ impl IslandApp {
     fn update_meters(&mut self, snap: &Snapshot, level: f32, dt: f32, time: f32) {
         self.master_peak = meter(self.master_peak, level, dt);
         for s in &snap.sessions {
-            let peak = self.app_peaks.entry(s.name.clone()).or_default();
-            *peak = meter(*peak, if s.muted { 0.0 } else { s.peak }, dt);
+            let target = if s.muted { 0.0 } else { s.peak };
+            if let Some(peak) = self.app_peaks.get_mut(&s.name) {
+                *peak = meter(*peak, target, dt);
+            } else {
+                self.app_peaks.insert(s.name.clone(), meter(0.0, target, dt));
+            }
         }
         self.app_peaks.retain(|name, _| snap.sessions.iter().any(|s| &s.name == name));
 
@@ -584,7 +596,6 @@ impl eframe::App for IslandApp {
         // redesenhada quando os números mudam. Abrir o painel volta ao normal.
         let quiet = snap.game.is_some() && self.mode != Mode::Expanded;
         let level = if quiet { 0.0 } else { snap.master_peak };
-        self.update_meters(&snap, level, dt, time);
 
         // --- Aviso de volume quando ele muda "por fora" (teclado, outro app) ---
         let master_now = (snap.master, snap.master_muted);
@@ -668,6 +679,15 @@ impl eframe::App for IslandApp {
 
         let island = notch_rect(middle, w, h, self.reveal.value);
         let notch_visible = self.reveal.value > 0.05;
+        let active_notch = notch_visible || self.reveal.target > 0.0;
+        let visible = active_notch || self.mode != Mode::Collapsed;
+        if self.sent_visible != Some(visible) {
+            self.sent_visible = Some(visible);
+            self.backend.send(Command::Visible(visible));
+        }
+        if visible {
+            self.update_meters(&snap, level, dt, time);
+        }
         let radius = if self.mode == Mode::Collapsed { (h * 0.40).min(15.0) } else { (h / 2.0).min(16.0) };
 
         // --- Mouse e troca de estados ---
@@ -783,6 +803,9 @@ impl eframe::App for IslandApp {
                 crate::sonar::refresh();
             }
         }
+        if panel_open && self.app_icons.len() > 24 && !snap.sessions.is_empty() {
+            self.app_icons.retain(|name, _| snap.sessions.iter().any(|s| &s.name == name));
+        }
         let bat_ctx = (panel_open, snap.game.is_some());
         if self.sent_battery_ctx != Some(bat_ctx) {
             self.sent_battery_ctx = Some(bat_ctx);
@@ -830,13 +853,13 @@ impl eframe::App for IslandApp {
         self.hover.update(dt);
 
         // --- Desenho ---
-        if now.duration_since(self.theme_checked) >= THEME_POLL {
-            self.theme = platform::windows_theme();
-            self.theme_checked = now;
-        }
-        let pal = Palette::from_theme(self.theme);
         let reveal_alpha = smoothstep(self.reveal.value);
         if reveal_alpha > 0.01 {
+            if now.duration_since(self.theme_checked) >= THEME_POLL {
+                self.theme = platform::windows_theme();
+                self.theme_checked = now;
+            }
+            let pal = Palette::from_theme(self.theme);
             let mut painter = ui.painter().clone();
             // Saindo da frente (Ctrl) ou escondido no topo: tudo vai sumindo junto.
             painter.set_opacity((1.0 - smoothstep(self.ghost_fade.value)) * reveal_alpha);
@@ -902,7 +925,6 @@ impl eframe::App for IslandApp {
         let notif_ticking = self.mode == Mode::Notification && !hovered && !pointer_down;
         let hover_refresh = hovered && self.mode != Mode::Notification;
         // Com o notch escondido, não precisa animar barrinhas nem gestos do pet.
-        let active_notch = notch_visible || self.reveal.target > 0.0;
         let dancing =
             active_notch && (level > SOUND || self.master_peak > SOUND || self.bars.iter().any(|bar| *bar > 0.01));
         // O pet faz um gesto de tempos em tempos (só quando visível, fora do modo jogo).
@@ -927,7 +949,7 @@ impl eframe::App for IslandApp {
         } else {
             // Nada se mexendo: dorme até alguém avisar que algo mudou.
             self.resting = true;
-            let mut wait = REST_FRAME;
+            let mut wait = if !active_notch && self.mode == Mode::Collapsed { HIDDEN_FRAME } else { REST_FRAME };
             if self.notice_timer > 0.0 {
                 wait = wait.min(Duration::from_secs_f32(self.notice_timer));
             }
@@ -963,6 +985,9 @@ impl eframe::App for IslandApp {
             self.trimmed = false;
         } else if !self.trimmed && now - self.last_busy >= TRIM_AFTER {
             self.trimmed = true;
+            if !self.panel_open {
+                self.app_icons.clear();
+            }
             platform::trim_memory();
         }
     }
@@ -976,7 +1001,7 @@ impl IslandApp {
     /// Pílula: barrinhas | play/pause | música atual | clima | relógio.
     #[allow(clippy::too_many_arguments)]
     fn draw_pill(
-        &self,
+        &mut self,
         ui: &mut Ui,
         p: &Painter,
         island: Rect,
@@ -1003,9 +1028,19 @@ impl IslandApp {
             alpha,
         );
 
-        let clock = chrono::Local::now().format("%H:%M").to_string();
-        let mut clock_rect =
-            p.text(pos2(right, cy), Align2::RIGHT_CENTER, clock, FontId::proportional(13.5), fade(pal.text, alpha));
+        use chrono::Timelike;
+        let now_local = chrono::Local::now();
+        let (h, m) = (now_local.hour(), now_local.minute());
+        if self.clock_cache.0 != h || self.clock_cache.1 != m {
+            self.clock_cache = (h, m, format!("{h:02}:{m:02}"));
+        }
+        let mut clock_rect = p.text(
+            pos2(right, cy),
+            Align2::RIGHT_CENTER,
+            &self.clock_cache.2,
+            FontId::proportional(13.5),
+            fade(pal.text, alpha),
+        );
         // Alarme marcado: sininho e quanto falta, antes do relógio.
         if let Some(left_time) = self.alarm.remaining(Instant::now()) {
             let text = p.text(

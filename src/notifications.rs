@@ -1,8 +1,9 @@
 //! Notificações do Windows capturadas em segundo plano (sem depender de MSIX).
 //!
-//! No Windows, verifica a cada 400 ms o cabeçalho de `wpndatabase.db-shm` e os
-//! metadados de `-wal`/`.db` (sem abrir o SQLite quando nada mudou) e lê o delta
-//! do `wpndatabase.db` usando a `winsqlite3.dll` nativa do sistema em modo leitura.
+//! No Windows, verifica a cada 600 ms o cabeçalho de `wpndatabase.db-shm`
+//! (ou metadados de `-wal`/`.db` se `-shm` não existir, sem abrir o SQLite
+//! quando nada mudou) e lê o delta do `wpndatabase.db` usando a
+//! `winsqlite3.dll` nativa do sistema em modo leitura.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -57,7 +58,7 @@ pub fn start(wake: impl Fn() + Send + 'static) {
     if STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
-    let spawned = std::thread::Builder::new().name("islandbar-notif".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("islandbar-notif".into()).stack_size(256 * 1024).spawn(move || {
         if std::env::var_os("ISLANDBAR_DEBUG_NOTIF").is_some() {
             std::thread::sleep(Duration::from_millis(800));
             enqueue(Notification {
@@ -288,10 +289,14 @@ mod win {
     const SQLITE_ROW: c_int = 100;
     const SQLITE_OPEN_READONLY: c_int = 1;
     const SQLITE_BUSY_TIMEOUT_MS: c_int = 200;
-    const POLL_EVERY: Duration = Duration::from_millis(400);
+    const POLL_EVERY: Duration = Duration::from_millis(600);
     const DEBOUNCE: Duration = Duration::from_millis(80);
 
-    type DbStamp = ([u8; 32], u64, Option<SystemTime>, u64, Option<SystemTime>);
+    #[derive(PartialEq, Eq)]
+    enum DbStamp {
+        Shm([u8; 32]),
+        Files(u64, Option<SystemTime>, u64, Option<SystemTime>),
+    }
 
     type FarProc = unsafe extern "system" fn() -> isize;
     type SqliteOpenV2 = unsafe extern "C" fn(*const c_char, *mut *mut c_void, c_int, *const c_char) -> c_int;
@@ -472,16 +477,19 @@ mod win {
         Some(PathBuf::from(local).join("Microsoft\\Windows\\Notifications"))
     }
 
-    /// Assinatura leve do estado do banco: cabeçalho do `-shm` + tamanho e data de `-wal` e `.db`.
-    fn db_stamp(dir: &Path) -> DbStamp {
-        let mut shm = [0u8; 32];
-        if let Ok(mut file) = File::open(dir.join("wpndatabase.db-shm")) {
-            let _ = file.read(&mut shm);
+    /// Assinatura leve do estado do banco: lê apenas os 32 bytes de `-shm`
+    /// quando ele existe; recorre aos metadados de `-wal` e `.db` caso contrário.
+    fn db_stamp(shm_path: &Path, wal_path: &Path, db_path: &Path) -> DbStamp {
+        if let Ok(mut file) = File::open(shm_path) {
+            let mut shm = [0u8; 32];
+            if file.read(&mut shm).is_ok_and(|n| n > 0) {
+                return DbStamp::Shm(shm);
+            }
         }
-        let meta = |name: &str| fs::metadata(dir.join(name)).map(|m| (m.len(), m.modified().ok())).unwrap_or((0, None));
-        let (wal_len, wal_mod) = meta("wpndatabase.db-wal");
-        let (db_len, db_mod) = meta("wpndatabase.db");
-        (shm, wal_len, wal_mod, db_len, db_mod)
+        let meta = |path: &Path| fs::metadata(path).map(|m| (m.len(), m.modified().ok())).unwrap_or((0, None));
+        let (wal_len, wal_mod) = meta(wal_path);
+        let (db_len, db_mod) = meta(db_path);
+        DbStamp::Files(wal_len, wal_mod, db_len, db_mod)
     }
 
     pub fn watch_loop(wake: impl Fn() + Send + 'static) {
@@ -493,23 +501,25 @@ mod win {
             crate::perf::line("notifications: LOCALAPPDATA not set".to_string());
             return;
         };
+        let shm_path = dir.join("wpndatabase.db-shm");
+        let wal_path = dir.join("wpndatabase.db-wal");
         let db_path = dir.join("wpndatabase.db");
 
         // Ignora notificações antigas já presentes no banco antes de iniciar.
         let mut last_id = sqlite.max_toast_id(&db_path).unwrap_or(0);
-        let mut last_stamp = db_stamp(&dir);
+        let mut last_stamp = db_stamp(&shm_path, &wal_path, &db_path);
         crate::perf::line(format!("notifications: watching wpndatabase.db (last_id={last_id})"));
 
         loop {
             std::thread::sleep(POLL_EVERY);
-            let stamp = db_stamp(&dir);
+            let stamp = db_stamp(&shm_path, &wal_path, &db_path);
             if stamp == last_stamp {
                 continue;
             }
 
             // Aguarda o WpnUserService concluir a transação no WAL.
             std::thread::sleep(DEBOUNCE);
-            last_stamp = db_stamp(&dir);
+            last_stamp = db_stamp(&shm_path, &wal_path, &db_path);
 
             let mut arrived = sqlite.fetch_since(&db_path, last_id);
             if arrived.is_empty() {

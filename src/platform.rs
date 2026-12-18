@@ -27,15 +27,19 @@ pub fn set_hover_area(left: f32, top: f32, right: f32, bottom: f32) {
     }
 }
 
+#[cfg(windows)]
+fn point_over_island(x: i32, y: i32) -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    let [left, top, right, bottom] = [0, 1, 2, 3].map(|i| HOVER_AREA[i].load(Relaxed));
+    left < right && left <= x && x <= right && top <= y && y <= bottom
+}
+
 /// O mouse está sobre a área publicada em `set_hover_area`?
 ///
 /// É uma consulta baratíssima, e pode ser feita de qualquer thread.
 #[cfg(windows)]
 pub fn cursor_over_island() -> bool {
-    use std::sync::atomic::Ordering::Relaxed;
-    let Some((x, y)) = cursor_pos() else { return false };
-    let [left, top, right, bottom] = [0, 1, 2, 3].map(|i| HOVER_AREA[i].load(Relaxed));
-    left < right && left <= x && x <= right && top <= y && y <= bottom
+    cursor_pos().is_some_and(|(x, y)| point_over_island(x, y))
 }
 
 /// A tecla Ctrl está apertada agora? Funciona mesmo sem a ilha ter o foco.
@@ -86,9 +90,11 @@ pub fn watch_cursor(wake: impl Fn() + Send + 'static) {
         let watcher = std::thread::Builder::new().name("islandbar-mouse".into()).stack_size(64 * 1024);
         let _ = watcher.spawn(move || {
             let (mut was_over, mut was_ctrl) = (false, false);
+            let mut sleep_ms = 50u64;
             loop {
-                std::thread::sleep(std::time::Duration::from_millis(50));
-                let over = cursor_over_island();
+                std::thread::sleep(std::time::Duration::from_millis(sleep_ms));
+                let pos = cursor_pos();
+                let over = pos.is_some_and(|(x, y)| point_over_island(x, y));
                 // Só olha o teclado com o mouse em cima: no resto do tempo nem pergunta.
                 let ctrl = over && ctrl_held();
                 let ghost = GHOST.load(std::sync::atomic::Ordering::Relaxed);
@@ -99,6 +105,9 @@ pub fn watch_cursor(wake: impl Fn() + Send + 'static) {
                 if (over && !was_over) || (ctrl && !was_ctrl) || (ghost && was_over && !over) || quit_requested() {
                     wake();
                 }
+                // Sono adaptativo: 40 ms perto do topo (ou sobre a ilha), 100 ms longe.
+                let near_top = pos.is_some_and(|(_, y)| y <= 120);
+                sleep_ms = if near_top || over || ghost { 40 } else { 100 };
                 (was_over, was_ctrl) = (over, ctrl);
             }
         });

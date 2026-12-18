@@ -258,7 +258,8 @@ mod win {
         if TX.set(tx).is_err() {
             return;
         }
-        let spawned = std::thread::Builder::new().name("islandbar-sonar".into()).spawn(move || {
+        let builder = std::thread::Builder::new().name("islandbar-sonar".into()).stack_size(256 * 1024);
+        let spawned = builder.spawn(move || {
             let mut client: Option<Client> = None;
             // Fica 100% bloqueada aguardando comandos (0% CPU em repouso).
             while let Ok(cmd) = rx.recv() {

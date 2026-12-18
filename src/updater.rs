@@ -21,7 +21,7 @@ pub const UPDATED_ARG: &str = "--updated";
 
 const DOWNLOADS: &str = "https://github.com/Igorms27/Islandbar/releases/latest/download";
 /// De quanto em quanto tempo procura uma versão nova.
-const CHECK_EVERY: Duration = Duration::from_secs(2 * 60);
+const CHECK_EVERY: Duration = Duration::from_secs(5 * 60);
 /// Depois de uma falha (sem internet, por exemplo).
 const RETRY_AFTER: Duration = Duration::from_secs(5 * 60);
 
@@ -36,11 +36,14 @@ pub fn start() {
     }
 
     let Some(current) = BUILD.and_then(|b| b.parse::<u64>().ok()) else { return };
-    let _ = std::thread::Builder::new().name("islandbar-updater".into()).spawn(move || {
+    let _ = std::thread::Builder::new().name("islandbar-updater".into()).stack_size(256 * 1024).spawn(move || {
         std::thread::sleep(Duration::from_secs(15));
-        let agent = http();
         loop {
-            let result = install_if_newer(&agent, current);
+            let result = {
+                // Cria o cliente HTTP sob demanda e descarta antes de devolver memória ao Windows.
+                let agent = http();
+                install_if_newer(&agent, current)
+            };
             // A conexão segura carrega bibliotecas do Windows na memória;
             // devolve essa memória logo em vez de esperar a ilha ser usada.
             crate::platform::trim_memory();

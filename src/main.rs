@@ -45,7 +45,8 @@ fn main() -> eframe::Result {
     platform::take_over_single_instance();
     updater::start();
 
-    let options = eframe::NativeOptions { viewport, ..Default::default() };
+    let options =
+        eframe::NativeOptions { viewport, multisampling: 0, depth_buffer: 0, stencil_buffer: 0, ..Default::default() };
 
     eframe::run_native(
         "Islandbar",

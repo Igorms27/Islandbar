@@ -153,23 +153,26 @@ pub fn start(wake: impl Fn() + Send + Sync + 'static) {
         Ok("internet") => return publish(Weather { source: Source::Internet, ..sample() }),
         _ => {}
     }
-    let spawned = std::thread::Builder::new().name("weather".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("weather".into()).stack_size(256 * 1024).spawn(move || {
         // Deixa a ilha abrir primeiro.
         std::thread::sleep(Duration::from_secs(3));
-        let agent = http();
         // A localização, quando foi encontrada e quando procurar de novo.
         let mut place: Option<(Place, SystemTime, Duration)> = None;
         loop {
-            let stale = place.as_ref().is_none_or(|(_, at, every)| elapsed(*at) >= *every);
-            if stale {
-                match locate(&agent) {
-                    Ok((found, every)) => place = Some((found, SystemTime::now(), every)),
-                    Err(err) => crate::perf::line(format!("weather: no location ({err})")),
+            let result = {
+                // Cria o cliente HTTP sob demanda e descarta antes de devolver memória ao Windows.
+                let agent = http();
+                let stale = place.as_ref().is_none_or(|(_, at, every)| elapsed(*at) >= *every);
+                if stale {
+                    match locate(&agent) {
+                        Ok((found, every)) => place = Some((found, SystemTime::now(), every)),
+                        Err(err) => crate::perf::line(format!("weather: no location ({err})")),
+                    }
                 }
-            }
-            let result = match &place {
-                Some((place, _, _)) => forecast(&agent, place),
-                None => Err("sem localização".into()),
+                match &place {
+                    Some((place, _, _)) => forecast(&agent, place),
+                    None => Err("sem localização".into()),
+                }
             };
             // A conexão segura carrega bibliotecas na memória; devolve logo.
             crate::platform::trim_memory();

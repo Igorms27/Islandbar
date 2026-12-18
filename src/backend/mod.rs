@@ -173,6 +173,9 @@ pub enum Command {
     /// backend não lê o que só aparece no painel (volume de cada app,
     /// temperatura...).
     Panel(bool),
+    /// A interface avisa quando a ilha está visível ou 100% escondida (auto-hide).
+    /// Com ela escondida e o painel fechado, o backend entra em repouso profundo.
+    Visible(bool),
     /// O que aparece na ilha (escolhido no cartão inicial) e se o cartão está
     /// aberto. Com ele, o backend só lê o sensor de temperatura escolhido, e
     /// só quando ela aparece; com o cartão aberto, lê todos (o cartão mostra
@@ -183,7 +186,7 @@ pub enum Command {
     },
 }
 
-pub type Shared = Arc<Mutex<Snapshot>>;
+pub type Shared = Arc<Mutex<Arc<Snapshot>>>;
 
 /// Acorda a interface para ela se redesenhar.
 ///
@@ -212,8 +215,8 @@ impl Backend {
         Self { state, tx }
     }
 
-    pub fn snapshot(&self) -> Snapshot {
-        self.state.lock().map(|s| s.clone()).unwrap_or_default()
+    pub fn snapshot(&self) -> Arc<Snapshot> {
+        self.state.lock().map(|s| Arc::clone(&s)).unwrap_or_default()
     }
 
     pub fn send(&self, cmd: Command) {
