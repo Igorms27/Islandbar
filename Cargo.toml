@@ -13,7 +13,7 @@ categories = ["gui"]
 publish = false
 
 [dependencies]
-eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
 ureq = { version = "3", default-features = false, features = ["native-tls"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
@@ -24,7 +24,7 @@ base64 = "0.23"
 raw-window-handle = "0.6"
 # Para declarar a interface do Windows que troca o dispositivo de som (IPolicyConfig).
 windows-core = "0.62"
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Devices_Geolocation",
     "Foundation",
     "Media_Control",
@@ -66,7 +66,7 @@ windows = { version = "0.62", features = [
 
 # Só para examples/fake_game.rs (o "jogo falso" do teste visual).
 [target.'cfg(windows)'.dev-dependencies]
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Direct3D",
     "Win32_Graphics_Direct3D11",
