@@ -1,0 +1,47 @@
+volume keys: hook installed
+ifood: listening on 127.0.0.1:47615
+notifications: watching wpndatabase.db (last_id=0)
+ui: mode=Welcome hovered=false reveal=1.00 down=false pointer_known=false
+System { cpu: 0.0, ram_used_gb: 2.8333359, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.25, ram_used_gb: 2.8336067, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+disk temp: Err("query failed: Incorrect function. (0x80070001)")
+System { cpu: 0.25, ram_used_gb: 2.8336143, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.19029856, ram_used_gb: 2.8294334, ram_total_gb: 15.994869, gpu: Some(0.7665499), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+ui: mode=Welcome hovered=true reveal=1.00 down=false pointer_known=false
+ui: mode=Welcome hovered=true reveal=1.00 down=false pointer_known=true
+ui: mode=Welcome hovered=true reveal=1.00 down=true pointer_known=true
+ui: mode=Welcome hovered=true reveal=1.00 down=false pointer_known=true
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.22014928, ram_used_gb: 2.827324, ram_total_gb: 15.994869, gpu: Some(0.78049344), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+weather: windows location device=Some("Deny") account=None desktop=None
+weather: windows location is off, using the internet
+ui: mode=Welcome hovered=true reveal=1.00 down=true pointer_known=true
+ui: mode=Welcome hovered=true reveal=1.00 down=false pointer_known=true
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.21551722, ram_used_gb: 2.827488, ram_total_gb: 15.994869, gpu: Some(0.76921684), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+weather: place names city=Some("Quincy") locality=Some("Quincy") municipality=Some("Quincy")
+weather: Quincy 0° code=3 humidity=93% (Internet)
+ui: mode=Welcome hovered=true reveal=1.00 down=true pointer_known=true
+ui: mode=Welcome hovered=true reveal=1.00 down=false pointer_known=true
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.2822581, ram_used_gb: 2.8156738, ram_total_gb: 15.994869, gpu: Some(0.78227055), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+perf: fps=44.4 cpu=81.84% backend=6.56% backend_busy=6.909% ram=15.9MB private=43.3MB | mode=Welcome hovered=true game=false sound=false | backend ms/s: audio=0.61 gpu=65.78 game=0.03 media=1.27 volume=0.00 other=0.01
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.25, ram_used_gb: 2.811695, ram_total_gb: 15.994869, gpu: Some(0.7077842), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+ui: mode=Welcome hovered=true reveal=1.00 down=true pointer_known=true
+ui: mode=Welcome hovered=true reveal=1.00 down=false pointer_known=true
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.21739131, ram_used_gb: 2.8097725, ram_total_gb: 15.994869, gpu: Some(0.82402116), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.1544118, ram_used_gb: 2.808506, ram_total_gb: 15.994869, gpu: Some(0.86794484), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.21014494, ram_used_gb: 2.808113, ram_total_gb: 15.994869, gpu: Some(0.74002594), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+ui: mode=Welcome hovered=true reveal=1.00 down=true pointer_known=true
+ui: mode=Welcome hovered=true reveal=1.00 down=false pointer_known=true
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.20220596, ram_used_gb: 2.8053207, ram_total_gb: 15.994869, gpu: Some(0.7878104), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+perf: fps=45.0 cpu=63.70% backend=0.00% backend_busy=0.120% ram=16.4MB private=43.6MB | mode=Welcome hovered=true game=false sound=false | backend ms/s: audio=0.11 gpu=0.14 game=0.02 media=0.00 volume=0.00 other=0.01
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.23897058, ram_used_gb: 2.8044891, ram_total_gb: 15.994869, gpu: Some(0.7678552), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }

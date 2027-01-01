@@ -1,0 +1,44 @@
+volume keys: hook installed
+ifood: listening on 127.0.0.1:47615
+notifications: watching wpndatabase.db (last_id=0)
+ui: mode=Collapsed hovered=false reveal=0.00 down=false pointer_known=false
+System { cpu: 0.0, ram_used_gb: 2.796936, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+ui: mode=Hud hovered=false reveal=0.03 down=false pointer_known=false
+System { cpu: 0.042372882, ram_used_gb: 2.795826, ram_total_gb: 15.994869, gpu: Some(0.9809375), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+ui: mode=Hud hovered=false reveal=0.11 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=0.25 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=0.33 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=0.46 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=0.57 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=0.68 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=0.78 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=0.86 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=0.93 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=0.98 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=1.05 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=1.07 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=1.08 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=1.06 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=1.05 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=1.04 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=1.03 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=1.02 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=1.01 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=1.00 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=0.99 down=false pointer_known=false
+ui: mode=Hud hovered=false reveal=1.00 down=false pointer_known=false
+System { cpu: 0.056818247, ram_used_gb: 2.7994156, ram_total_gb: 15.994869, gpu: Some(0.931742), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+ui: mode=Hud hovered=true reveal=1.00 down=false pointer_known=false
+ui: mode=Hud hovered=true reveal=1.00 down=false pointer_known=true
+ui: mode=Hud hovered=true reveal=1.00 down=true pointer_known=true
+ui: mode=Hud hovered=true reveal=1.00 down=false pointer_known=true
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+disk temp: Err("query failed: Incorrect function. (0x80070001)")
+System { cpu: 0.01666665, ram_used_gb: 2.7994576, ram_total_gb: 15.994869, gpu: Some(0.9700905), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Pick(Auto) }
+ui: mode=Expanded hovered=true reveal=1.00 down=false pointer_known=true
+weather: windows location device=Some("Deny") account=None desktop=None
+weather: windows location is off, using the internet
+weather: place names city=Some("Quincy") locality=Some("Quincy") municipality=Some("Quincy")
+weather: Quincy 0° code=3 humidity=93% (Internet)
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.13846153, ram_used_gb: 2.787449, ram_total_gb: 15.994869, gpu: Some(0.8499253), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Pick(Auto) }

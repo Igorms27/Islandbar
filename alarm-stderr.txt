@@ -1,0 +1,12 @@
+volume keys: hook installed
+store: Alarm = 1798795844
+ifood: listening on 127.0.0.1:47615
+notifications: watching wpndatabase.db (last_id=0)
+ui: mode=Collapsed hovered=false reveal=0.00 down=false pointer_known=false
+alarm: wake-up task set for 09:30:44
+System { cpu: 0.0, ram_used_gb: 3.1894646, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+weather: windows location device=Some("Deny") account=None desktop=None
+weather: windows location is off, using the internet
+weather: place names city=Some("Quincy") locality=Some("Quincy") municipality=Some("Quincy")
+weather: Quincy 0° code=3 humidity=93% (Internet)
+perf: fps=6.8 cpu=2.49% backend=1.45% backend_busy=2.242% ram=2.4MB private=35.8MB | mode=Collapsed hovered=false game=false sound=false | backend ms/s: audio=0.49 gpu=15.46 game=0.03 media=6.40 volume=0.00 other=0.00

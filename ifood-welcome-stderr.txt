@@ -1,0 +1,11 @@
+volume keys: hook installed
+ifood: listening on 127.0.0.1:47615
+notifications: watching wpndatabase.db (last_id=0)
+ui: mode=Welcome hovered=false reveal=1.00 down=false pointer_known=false
+System { cpu: 0.0, ram_used_gb: 2.8072205, ram_total_gb: 15.994869, gpu: Some(0.0), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+System { cpu: 0.0, ram_used_gb: 2.8075523, ram_total_gb: 15.994869, gpu: Some(0.16340595), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: Off }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+disk temp: Err("query failed: Incorrect function. (0x80070001)")
+System { cpu: 1.0, ram_used_gb: 2.80756, ram_total_gb: 15.994869, gpu: Some(0.16340595), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
+temp sources: Temps { board: None, gpu: None, disk: None } (1 adapters)
+System { cpu: 0.22348487, ram_used_gb: 2.805973, ram_total_gb: 15.994869, gpu: Some(0.75895), temps: Temps { board: None, gpu: None, disk: None } } game=None audio=false Wanted { gpu: true, temp: All }
